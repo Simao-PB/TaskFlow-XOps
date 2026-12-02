@@ -97,6 +97,9 @@ async function analisarCodigo() {
                 prompt: `Analisa o ficheiro ${relativo}:\n\n${linhasNumeradas}`,
                 format: esquema,
                 stream: false,
+                // Descarrega o modelo no fim do pedido: a chamada seguinte comeca de um
+                // estado limpo e da o mesmo texto (verificacao de reprodutibilidade).
+                keep_alive: configuracaoIA.keepAlive,
                 options: configuracaoIA.opcoes
             }),
             signal: AbortSignal.timeout(configuracaoIA.timeoutMs)

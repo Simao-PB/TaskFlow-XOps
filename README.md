@@ -88,7 +88,7 @@ $env:TASKFLOW_URL = "http://localhost:8080"
 | Comando | O que faz |
 |---|---|
 | `npm run check` | Verificação de sintaxe |
-| `npm test` | 117 testes automáticos |
+| `npm test` | 125 testes automáticos |
 | `npm run security` | SAST com ESLint + `eslint-plugin-security` |
 | `npm run sca` | SCA: vulnerabilidades conhecidas nas dependências (`npm audit`, falha com gravidade alta ou crítica) |
 | `npm run ai-review` | AI Gate sobre `src/app.js` (requer Ollama) |
@@ -111,6 +111,12 @@ com quatro jobs em paralelo e um de entrega:
 - **`publish`** — só em *push* para a `main` e só se os quatro jobs anteriores
   passarem: publica a imagem no GitHub Container Registry
   (`ghcr.io/simao-pb/taskflow-xops`, tags `<sha>` e `latest`).
+
+Há ainda dois workflows informativos, que nunca bloqueiam a pipeline:
+`ai-test-suggestions.yml` (sugestões de testes com IA) e
+`ai-reproducibility.yml`, que corre cada ferramenta de IA três vezes em duas
+máquinas e compara decisões e textos (ver
+[`docs/reprodutibilidade-ai-gate.md`](docs/reprodutibilidade-ai-gate.md)).
 
 A entrega termina na publicação da imagem: não há um servidor público onde a
 aplicação seja instalada automaticamente.
@@ -166,7 +172,7 @@ docs/       documentação técnica e evidências
 | [`docs/architectural-feedback-log.md`](docs/architectural-feedback-log.md) | Falhas da pipeline, causas, decisões e insight arquitetural |
 | [`docs/dast-zap.md`](docs/dast-zap.md) | Testes DAST com OWASP ZAP (SCRUM-28) |
 | [`docs/testes-monitorizacao.md`](docs/testes-monitorizacao.md) | Testes de monitorização e alertas (SCRUM-29) |
-| [`docs/reprodutibilidade-ai-gate.md`](docs/reprodutibilidade-ai-gate.md) | Reprodutibilidade do AI Gate (SCRUM-23) |
+| [`docs/reprodutibilidade-ai-gate.md`](docs/reprodutibilidade-ai-gate.md) | Reprodutibilidade das três ferramentas de IA (padrão P2): runs, causas e mitigação |
 | `ArquiteturaTaskflow.pdf`, `Documentaçaoarquitetura.pdf` | Arquitetura inicial (Sprints 1 e 2) |
 
 ## Limitações conhecidas

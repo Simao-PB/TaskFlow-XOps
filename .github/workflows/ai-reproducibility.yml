@@ -1,0 +1,183 @@
+name: Reprodutibilidade da IA
+
+# Verificacao P2 do enunciado: corre cada ferramenta de IA tres vezes em cada
+# uma de duas maquinas, com a mesma configuracao versionada, e compara as
+# decisoes e os textos. E informativo: mede, nao bloqueia a pipeline.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'config/ai-gate-config.json'
+      - 'config/ai-gate-prompt.txt'
+      - 'config/ai-test-prompt.txt'
+      - 'scripts/ai-reprodutibilidade.js'
+      - '.github/workflows/ai-reproducibility.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  executar:
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [a, b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MAQUINA: ${{ matrix.maquina }}
+      MODELO: 'qwen2.5-coder:1.5b'
+
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v5
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Instalar e iniciar Ollama
+        # Mesma versao fixa do job quality (AFL-06).
+        env:
+          OLLAMA_VERSION: '0.40.16'
+        run: |
+          curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION="$OLLAMA_VERSION" sh
+          sudo systemctl start ollama
+
+          for tentativa in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags > /dev/null; then
+              echo "Ollama pronto"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Erro: Ollama nao iniciou"
+          exit 1
+
+      - name: Descarregar modelo de IA
+        run: ollama pull "$MODELO"
+
+      - name: Registar ambiente
+        # Tudo o que pode mudar a resposta do modelo: versao do Ollama, digest
+        # do modelo, processador e conteudo da configuracao versionada.
+        run: |
+          mkdir -p reports/repro
+          export OLLAMA_V=$(ollama --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -1)
+          export DIGEST=$(ollama list | awk -v m="$MODELO" '$1==m {print $2}')
+          export CPU=$(lscpu | sed -n 's/^Model name:[[:space:]]*//p')
+          # Instrucoes vetoriais usadas pelo motor do modelo: os runs anteriores
+          # sugerem que a mesma familia de instrucoes da o mesmo texto.
+          export VETORIAIS=$(grep -o -w -E 'avx|avx2|avx512f|avx512_vnni|avx512_bf16|avx_vnni|amx_tile' /proc/cpuinfo | sort -u | tr '\n' ' ')
+          export CONFIG=$(cat config/ai-gate-config.json config/ai-gate-prompt.txt config/ai-test-prompt.txt config/ai-gate-approvals.json | sha256sum | cut -c1-12)
+          node -e '
+            const fs = require("node:fs");
+            const ambiente = {
+              maquina: process.env.MAQUINA,
+              ollama: process.env.OLLAMA_V,
+              modelo: `${process.env.MODELO} (${process.env.DIGEST})`,
+              configuracao: process.env.CONFIG,
+              cpu: `${process.env.CPU} [${process.env.VETORIAIS.trim()}]`
+            };
+            fs.writeFileSync(`reports/repro/ambiente-${process.env.MAQUINA}.json`, JSON.stringify(ambiente, null, 2));
+            console.log(ambiente);
+          '
+
+      - name: Arrancar TaskFlow e gerar alertas
+        # Seis pedidos a uma rota inexistente: alerta ALTA de 100% de erros.
+        # As consultas de monitorizacao nao alteram as metricas, por isso as
+        # duas execucoes da analise de alertas recebem os mesmos alertas.
+        run: |
+          TOKEN=$(openssl rand -hex 32)
+          echo "::add-mask::$TOKEN"
+          echo "METRICS_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          METRICS_TOKEN="$TOKEN" nohup node src/server.js > reports/repro-servidor.log 2>&1 &
+
+          for tentativa in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/api/health > /dev/null && break
+            sleep 1
+          done
+
+          for i in 1 2 3 4 5 6; do
+            curl -s -o /dev/null http://127.0.0.1:3000/rota-que-nao-existe
+          done
+
+      - name: Executar cada ferramenta tres vezes
+        # Execucoes 1 e 2: seguidas, no mesmo processo do Ollama.
+        # Execucao 3: depois de reiniciar o Ollama, para testar se a diferenca
+        # entre a 1.a e a 2.a vem do estado deixado pelas chamadas anteriores
+        # (se a 3.a for igual a 1.a, a causa e esse estado).
+        # Um erro numa execucao (ex.: resposta invalida da IA) fica registado
+        # como "sem relatorio" e nao interrompe a medicao.
+        run: |
+          for n in 1 2 3; do
+            if [ "$n" = "3" ]; then
+              echo "::group::Reiniciar o Ollama"
+              sudo systemctl restart ollama
+              for tentativa in $(seq 1 30); do
+                curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
+                sleep 2
+              done
+              echo "::endgroup::"
+            fi
+
+            DESTINO="reports/repro/${MAQUINA}-${n}"
+            mkdir -p "$DESTINO"
+            rm -f reports/ai-review.json reports/ai-alerts.json reports/ai-test-suggestions.json
+
+            echo "::group::AI Gate - execucao $n"
+            node scripts/ai-review.js src/app.js || echo "AI Gate terminou com codigo $?"
+            echo "::endgroup::"
+
+            echo "::group::Analise de alertas - execucao $n"
+            node scripts/ai-alerts.js || echo "Analise de alertas terminou com codigo $?"
+            echo "::endgroup::"
+
+            echo "::group::Sugestoes de testes - execucao $n"
+            # O codigo gerado so e executado aqui, no runner descartavel.
+            node scripts/ai-test-suggest.js scripts/ai-gate.js separarProblemas --executar || echo "Sugestoes terminaram com codigo $?"
+            echo "::endgroup::"
+
+            for relatorio in ai-review.json ai-alerts.json ai-test-suggestions.json; do
+              if [ -f "reports/$relatorio" ]; then cp "reports/$relatorio" "$DESTINO/"; fi
+            done
+          done
+
+      - name: Guardar execucoes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repro-${{ matrix.maquina }}
+          path: reports/repro
+          if-no-files-found: warn
+
+  comparar:
+    needs: executar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v5
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Juntar execucoes das duas maquinas
+        uses: actions/download-artifact@v4
+        with:
+          pattern: repro-*
+          merge-multiple: true
+          path: reports/repro
+
+      - name: Comparar decisoes e textos
+        run: node scripts/ai-reprodutibilidade.js reports/repro
+
+      - name: Guardar resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskflow-ai-reprodutibilidade
+          path: reports/repro
