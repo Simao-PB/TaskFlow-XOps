@@ -90,22 +90,25 @@ $env:TASKFLOW_URL = "http://localhost:8080"
 | `npm run check` | Verificação de sintaxe |
 | `npm test` | 117 testes automáticos |
 | `npm run security` | SAST com ESLint + `eslint-plugin-security` |
+| `npm run sca` | SCA: vulnerabilidades conhecidas nas dependências (`npm audit`, falha com gravidade alta ou crítica) |
 | `npm run ai-review` | AI Gate sobre `src/app.js` (requer Ollama) |
 | `node scripts/ai-review.js <ficheiro.js>` | AI Gate sobre outro ficheiro do projeto |
 
 ## Pipeline CI/CD
 
 O workflow `.github/workflows/ci.yml` corre em cada *push* e *pull request*,
-com três jobs em paralelo e um de entrega:
+com quatro jobs em paralelo e um de entrega:
 
-- **`quality`** — sintaxe → testes → SAST → instalação do Ollama (versão fixa)
+- **`quality`** — sintaxe → testes → SAST → SCA (`npm audit`) → instalação do Ollama (versão fixa)
   → AI Gate → relatório da IA como artefacto.
 - **`dast`** — arranca uma instância temporária do TaskFlow → OWASP ZAP
   Baseline (passivo) → relatórios como artefacto. Falha com qualquer aviso
   novo não listado em `config/zap-rules.tsv`.
 - **`docker`** — constrói a imagem Docker, arranca o contentor e verifica o
   health check, a autenticação (401/200) e o estado `healthy`.
-- **`publish`** — só em *push* para a `main` e só se os três jobs anteriores
+- **`windows`** — repete a sintaxe e os testes em Windows, o sistema usado pela
+  equipa no desenvolvimento.
+- **`publish`** — só em *push* para a `main` e só se os quatro jobs anteriores
   passarem: publica a imagem no GitHub Container Registry
   (`ghcr.io/simao-pb/taskflow-xops`, tags `<sha>` e `latest`).
 
@@ -182,7 +185,13 @@ docs/       documentação técnica e evidências
 
 ## IA no desenvolvimento
 
-O protótipo inicial foi criado com apoio do ChatGPT. Nas tarefas SCRUM-28 a
-SCRUM-30 foi usado o Claude Code como assistente de desenvolvimento. O código
-foi revisto pela equipa, e as decisões e limitações encontradas estão
-registadas na documentação e no Jira.
+O protótipo inicial foi criado com apoio do ChatGPT. No Sprint 4 (SCRUM-28 a
+SCRUM-30) e em todo o Sprint 5 (SCRUM-40 a SCRUM-46) foi usado o Claude Code
+como assistente de desenvolvimento: código, testes, configuração da pipeline e
+documentação. O código foi revisto pela equipa, e as decisões e limitações
+encontradas estão registadas na documentação e no Jira.
+
+Esta secção é a declaração da equipa sobre o uso de IA no desenvolvimento: os
+commits não identificam, um a um, o que foi feito com apoio de IA. A IA usada
+**dentro** da pipeline (Ollama, modelo local) é outra coisa e está descrita em
+`docs/arquitetura.md`.

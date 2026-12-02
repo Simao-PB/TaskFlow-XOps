@@ -32,6 +32,13 @@ jobs:
       - name: Analise estatica de seguranca SAST
         run: npm run security
 
+      - name: Analise de dependencias SCA
+        # Falha com vulnerabilidades altas ou criticas conhecidas nas
+        # dependencias (incluindo as de desenvolvimento, que correm no CI e
+        # nos computadores da equipa). Antes deste passo, uma vulnerabilidade
+        # critica no cross-spawn passou sem bloquear a pipeline (AFL-12).
+        run: npm run sca
+
       - name: Instalar e iniciar Ollama
         # Versao fixa para a analise ser reprodutivel: sem isto, o script
         # instala sempre a versao mais recente. A v0.40.17 (20/11/2026)
@@ -231,10 +238,36 @@ jobs:
         if: always()
         run: docker logs taskflow || true
 
+  windows:
+    # A equipa desenvolve em Windows. Com os testes so em Linux, um caminho
+    # com "\" em scripts/ai-test-suggest.js so foi detetado localmente
+    # (AFL-11). Sem Ollama nem Docker: so sintaxe e testes automaticos.
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v5
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar sintaxe
+        run: npm run check
+
+      - name: Executar testes automaticos
+        run: npm test
+
   publish:
     # Entrega contínua: publica a imagem no GitHub Container Registry,
     # só em push para a main e só se todos os gates passarem.
-    needs: [quality, dast, docker]
+    needs: [quality, dast, docker, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

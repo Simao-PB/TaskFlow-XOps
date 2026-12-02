@@ -1,6 +1,6 @@
 # Architectural Feedback Log
 
-**Projeto:** TaskFlow-XOps · **Sprints:** 3 e 4 · **Tarefas:** SCRUM-24 e SCRUM-30
+**Projeto:** TaskFlow-XOps · **Sprints:** 3 a 5 · **Tarefas:** SCRUM-24, SCRUM-30 e SCRUM-42
 
 Registo das falhas e observações da pipeline que influenciaram decisões de
 arquitetura. Só inclui situações que **aconteceram de facto**, com o run do
@@ -21,6 +21,8 @@ a causa, a decisão tomada e o que ficou por resolver.
 | AFL-08 | 21/11 | CI #20–#23 (DAST) | Spider do ZAP não chega ao dashboard nem à API | Limitação documentada; rotas cobertas por testes automáticos |
 | AFL-09 | 21/11 | Testes de mutação | Testes antigos não detetavam erros de fronteira nos alertas | Testes nos limites exatos de cada regra |
 | AFL-10 | 26/11 | Workflow de sugestões de testes #1 | Resposta da IA cortada (`length`): esquema maior do que o `num_predict` | Limites na configuração e teste de contrato do orçamento de tokens |
+| AFL-11 | 02/12 | `npm test` local em Windows | Teste falha em Windows, passa no CI (Linux) | Caminho normalizado e job `windows` no CI |
+| AFL-12 | 02/12 | Log do CI (aviso do `npm ci`) | Vulnerabilidade crítica numa dependência sem bloquear a pipeline | Dependência atualizada e gate SCA (`npm audit`) |
 
 ## Classificação (padrão P1 do enunciado)
 
@@ -40,10 +42,15 @@ categorias do enunciado:
 | AFL-08 | Gate DAST | **Acoplamento** — as rotas da API só são descobertas através do JavaScript do frontend | Limitação documentada; rotas cobertas por testes |
 | AFL-09 | Gate de testes (mutação) | **Contrato de interface** — os limiares em `config/monitoring-alerts.json` não tinham testes nas fronteiras | Testes nos valores exatos de cada limite |
 | AFL-10 | Workflow de IA (informativo) | **Contrato de interface** — os limites do esquema JSON não estavam ligados ao orçamento de tokens do modelo | Limites versionados e teste de contrato que verifica que cabem no `num_predict` |
+| AFL-11 | Gate de testes (fora da pipeline) | **Dependência** — a pipeline validava só um sistema operativo (Linux), e o código dependia implicitamente do separador de caminhos `/` | Caminho normalizado para `/`; job `windows` com sintaxe e testes, obrigatório para publicar |
+| AFL-12 | Gate de segurança em falta | **Dependência** — as dependências de terceiros não eram verificadas: o SAST só analisa o código da equipa | Dependência atualizada; passo SCA (`npm audit --audit-level=high`) no job `quality` |
 
 AFL-01 a AFL-06 correspondem a runs falhados. AFL-07 a AFL-09 são achados dos
 gates (DAST ainda não bloqueante e testes de mutação) que expuseram decisões
-de arquitetura, registados pelo mesmo processo.
+de arquitetura, registados pelo mesmo processo. AFL-10 é um run falhado do
+workflow informativo de IA. AFL-11 e AFL-12 são falhas que a pipeline **não**
+detetou (um teste em Windows e uma vulnerabilidade numa dependência) e que
+levaram a alargá-la.
 
 ## Insight arquitetural principal
 
@@ -234,6 +241,48 @@ ALTA, antes de o tornar só informativo.
   cortados aos 400 caracteres no run #2 confirmaram que o Ollama aplica o
   `maxLength` (questão em aberto no AFL-06). Detalhes em
   `docs/testes-assistidos-ia.md`.
+
+### AFL-11 — Teste falha em Windows e passa no CI
+
+- **Observação:** em 02/12, `npm test` no computador da equipa (Windows,
+  Node 26) falhou no teste "aceita apenas ficheiros .js dentro do projeto":
+  esperava `scripts/ai-gate.js` e recebeu `scripts\ai-gate.js`. No CI, todos
+  os runs estavam verdes.
+- **Causa raiz:** `resolverFicheiro` (`scripts/ai-test-suggest.js`) devolvia o
+  resultado de `path.relative`, que usa `\` em Windows. O `ai-review.js` já
+  normalizava o caminho para `/`; o script novo não. O CI corria só em Linux.
+- **Decisão arquitetural exposta — DEPENDÊNCIA:** a pipeline assumia um único
+  ambiente de execução (Linux), diferente do usado no desenvolvimento
+  (Windows). Uma pipeline verde não garantia que o projeto funcionava onde a
+  equipa o executa.
+- **Correção estrutural:** commit `da74fa0` — o caminho é sempre devolvido
+  com `/`; job `windows` no CI (sintaxe e testes em `windows-latest`), de que
+  o job `publish` passa a depender.
+- **Confirmação:** com o `path` do Windows simulado, a versão antiga devolve
+  `scripts\ai-gate.js` (o erro observado) e a corrigida `scripts/ai-gate.js`;
+  os caminhos fora do projeto continuam rejeitados.
+
+### AFL-12 — Vulnerabilidade crítica numa dependência não bloqueia a pipeline
+
+- **Observação:** em 02/12, no log do job `dast` do CI (commit `534812d`), o
+  `npm ci` avisou "1 critical severity vulnerability". O `npm audit`
+  identificou o `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m: injeção de comandos
+  em Windows ao lançar ficheiros *batch*), trazido pelo ESLint. Todos os runs
+  anteriores estavam verdes.
+- **Causa raiz:** a pipeline não tinha nenhuma verificação de dependências. O
+  SAST (ESLint Security) analisa só o código da equipa em `src/`, e o aviso do
+  `npm ci` é apenas informativo.
+- **Decisão arquitetural exposta — DEPENDÊNCIA:** o projeto confiava nas
+  dependências de terceiros sem as verificar. Mesmo sendo só de
+  desenvolvimento (não entram na imagem Docker), correm no CI e nos
+  computadores da equipa, que usam Windows, o sistema afetado.
+- **Correção estrutural:** commit `b44442b` atualiza o `cross-spawn` para a
+  7.1.2 (`npm audit fix`, só o `package-lock.json`). O passo **SCA**
+  (`npm run sca` = `npm audit --audit-level=high`) entra no job `quality` e
+  bloqueia a pipeline com vulnerabilidades altas ou críticas.
+- **Confirmação:** com o `package-lock.json` antigo, `npm run sca` termina com
+  erro (exit 1); com o atualizado, passa (exit 0). Testes e SAST continuam a
+  passar.
 
 ## Decisões em aberto
 
