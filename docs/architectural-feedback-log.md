@@ -23,6 +23,7 @@ a causa, a decisão tomada e o que ficou por resolver.
 | AFL-10 | 26/11 | Workflow de sugestões de testes #1 | Resposta da IA cortada (`length`): esquema maior do que o `num_predict` | Limites na configuração e teste de contrato do orçamento de tokens |
 | AFL-11 | 02/12 | `npm test` local em Windows | Teste falha em Windows, passa no CI (Linux) | Caminho normalizado e job `windows` no CI |
 | AFL-12 | 02/12 | Log do CI (aviso do `npm ci`) | Vulnerabilidade crítica numa dependência sem bloquear a pipeline | Dependência atualizada e gate SCA (`npm audit`) |
+| AFL-13 | 02/12 | Reprodutibilidade da IA #1 | Análise de alertas cortada (`length`): esquema sem `maxLength` | Limites versionados e teste de contrato alargado às três ferramentas |
 
 ## Classificação (padrão P1 do enunciado)
 
@@ -44,13 +45,15 @@ categorias do enunciado:
 | AFL-10 | Workflow de IA (informativo) | **Contrato de interface** — os limites do esquema JSON não estavam ligados ao orçamento de tokens do modelo | Limites versionados e teste de contrato que verifica que cabem no `num_predict` |
 | AFL-11 | Gate de testes (fora da pipeline) | **Dependência** — a pipeline validava só um sistema operativo (Linux), e o código dependia implicitamente do separador de caminhos `/` | Caminho normalizado para `/`; job `windows` com sintaxe e testes, obrigatório para publicar |
 | AFL-12 | Gate de segurança em falta | **Dependência** — as dependências de terceiros não eram verificadas: o SAST só analisa o código da equipa | Dependência atualizada; passo SCA (`npm audit --audit-level=high`) no job `quality` |
+| AFL-13 | Workflow de IA (verificação P2) | **Contrato de interface** — a correção do AFL-10 não tinha sido aplicada à terceira ferramenta de IA, e o teste de contrato não a cobria | `maxLength` na análise de alertas, limites na configuração e teste de contrato que cobre as três ferramentas |
 
 AFL-01 a AFL-06 correspondem a runs falhados. AFL-07 a AFL-09 são achados dos
 gates (DAST ainda não bloqueante e testes de mutação) que expuseram decisões
 de arquitetura, registados pelo mesmo processo. AFL-10 é um run falhado do
 workflow informativo de IA. AFL-11 e AFL-12 são falhas que a pipeline **não**
 detetou (um teste em Windows e uma vulnerabilidade numa dependência) e que
-levaram a alargá-la.
+levaram a alargá-la. AFL-13 foi encontrado pela verificação de
+reprodutibilidade (P2), ao executar a mesma ferramenta várias vezes.
 
 ## Insight arquitetural principal
 
@@ -284,11 +287,40 @@ ALTA, antes de o tornar só informativo.
   erro (exit 1); com o atualizado, passa (exit 0). Testes e SAST continuam a
   passar.
 
+### AFL-13 — Análise de alertas cortada: o esquema não tinha limites
+
+- **Observação:** em 02/12, no primeiro run do workflow "Reprodutibilidade da
+  IA" (#1, commit `882d11b`), a 2.ª execução da análise de alertas na máquina
+  a terminou com "JSON inválido" ao fim de **126 s**. As outras três execuções
+  levaram 5 a 9 s. O AI Gate e as sugestões de testes não falharam.
+- **Causa raiz:** o esquema JSON da análise de alertas
+  (`scripts/ai-alerts.js`) não tinha `maxLength`. O modelo gerou texto até
+  esgotar o `num_predict` (2400) e a resposta ficou cortada, a mesma falha do
+  AFL-05/06 e do AFL-10. A correção do AFL-10 (limites e teste de contrato do
+  orçamento de tokens) só tinha sido aplicada ao AI Gate e às sugestões.
+- **Decisão arquitetural exposta — CONTRATO DE INTERFACE:** cada ferramenta de
+  IA tinha o seu próprio esquema, e o teste de contrato listava as ferramentas
+  à mão. A terceira ficou de fora sem ninguém notar. A falha só aparecia em
+  algumas execuções, por isso nunca tinha sido vista no uso normal.
+- **Correção estrutural (commit `8dac7ff`):**
+  1. Primeiro o teste: o teste de contrato (`test/ai-limites.test.js`) passou
+     a cobrir a análise de alertas e falhou com o código antigo (o esquema
+     nem era exportado).
+  2. Depois a correção: limites em `config/ai-gate-config.json`
+     (`analiseAlertas.maxCaracteres`: 400 por campo), esquema ao nível do
+     módulo com `maxLength` e exportado, e erro claro quando o Ollama
+     responde com `done_reason: length`.
+- **Confirmação:** no run #2 do mesmo workflow, as 4 execuções da análise de
+  alertas foram válidas (`stop`, 5–10 s); nos runs #3 e #4, as 6 de cada run.
+  O teste de contrato cobre agora as três ferramentas de IA.
+
 ## Decisões em aberto
 
-1. Confirmar ou descartar a hipótese do hardware (AFL-06) com o registo do
-   processador nos próximos runs. (Que o Ollama aplica o `maxLength` ficou
-   confirmado no AFL-10.)
+1. A hipótese do hardware (AFL-06) ganhou força: na verificação de
+   reprodutibilidade (`docs/reprodutibilidade-ai-gate.md`), processadores de
+   famílias diferentes deram textos diferentes com a mesma configuração. O
+   workflow regista agora as instruções vetoriais de cada processador. (Que o
+   Ollama aplica o `maxLength` ficou confirmado no AFL-10.)
 2. Rever periodicamente as aprovações manuais e as regras `IGNORE` do ZAP
    sempre que o código mudar.
 3. Alargar a cobertura do DAST ao dashboard e à API (AFL-08).

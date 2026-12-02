@@ -180,7 +180,10 @@ só depois de os quatro passarem: nenhuma imagem é publicada sem passar por
 todos os gates.
 
 As sugestões de testes com IA correm num workflow separado
-(`ai-test-suggestions.yml`), que nunca bloqueia a pipeline.
+(`ai-test-suggestions.yml`), que nunca bloqueia a pipeline. O workflow
+`ai-reproducibility.yml` corre sempre que a configuração da IA muda: executa
+as três ferramentas de IA três vezes em duas máquinas e compara decisões e
+textos (padrão P2, `docs/reprodutibilidade-ai-gate.md`). Também é informativo.
 
 | Verificação | Bloqueia a pipeline quando |
 |---|---|
@@ -227,7 +230,7 @@ As sugestões de testes com IA correm num workflow separado
 
 | Ficheiro | Conteúdo |
 |---|---|
-| `config/ai-gate-config.json` | Modelo, temperatura, seed, `num_predict`, limites de texto, limite de rejeição, timeout |
+| `config/ai-gate-config.json` | Modelo, temperatura, seed, `num_predict`, `keepAlive` (0: modelo descarregado depois de cada chamada), limites de texto das três ferramentas, limite de rejeição, timeout |
 | `config/ai-gate-prompt.txt` | Instruções do AI Gate |
 | `config/ai-gate-approvals.json` | Aprovações manuais de falsos positivos (por SHA256) |
 | `config/monitoring-alerts.json` | Limiares e gravidades dos alertas |
@@ -252,7 +255,7 @@ As sugestões de testes com IA correm num workflow separado
 |---|---|---|---|
 | Frontend | `index.html` com JavaScript inline | HTML sem código inline + dashboard | Interface principal redesenhada (cartões, filtros, progresso, modo escuro, acessibilidade) |
 | Backend | Rotas de tarefas | + métricas, alertas, endpoints protegidos, cabeçalhos de segurança, lista fixa de ficheiros | Sem alterações de fundo |
-| IA | Apenas no desenvolvimento (ChatGPT) | AI Gate na pipeline e análise de alertas | + sugestões de testes com IA (informativas); decisão de manter o AI Gate bloqueante |
+| IA | Apenas no desenvolvimento (ChatGPT) | AI Gate na pipeline e análise de alertas | + sugestões de testes com IA (informativas); decisão de manter o AI Gate bloqueante; reprodutibilidade verificada e mitigada (`keepAlive` 0) |
 | Pipeline | Sintaxe e testes | + SAST, AI Gate e DAST | + SCA das dependências, imagem Docker testada, publicação no `ghcr.io` e testes em Windows |
-| Testes | 9 (fim do Sprint 2) | 87 | 117 |
+| Testes | 9 (fim do Sprint 2) | 87 | 125 |
 | Documentação de decisões | Justificação da arquitetura | + Architectural Feedback Log com evidência de runs | + classificação P1, issues no Jira, avaliação dos testes com IA |
