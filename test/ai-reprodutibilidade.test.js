@@ -89,7 +89,31 @@ test('compara por maquina e entre maquinas; relatorio em falta conta como erro',
         assert.equal(aiGate.mesmaMaquina.b.decisaoEstavel, false);
         assert.equal(aiGate.execucoes['b-2'].decisao, 'ERRO (sem relatorio)');
         assert.equal(aiGate.todas.decisaoEstavel, false);
-        assert.match(paraMarkdown({ aiGate }), /Máquina a \(2 execuções\) \| sim \| sim \| sim/);
+        assert.match(paraMarkdown({ aiGate }), /Máquina a \(todas as execuções\) \| sim \| sim \| sim/);
+    } finally {
+        fs.rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('experiencia do reinicio: compara a 1.a com a 3.a execucao de cada maquina', () => {
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'taskflow-repro-'));
+    const gravar = (execucao, revisao) => {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- pasta temporaria criada pelo teste.
+        fs.mkdirSync(path.join(pasta, execucao));
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- pasta temporaria criada pelo teste.
+        fs.writeFileSync(path.join(pasta, execucao, 'ai-review.json'), JSON.stringify(revisao));
+    };
+
+    gravar('a-1', REVISAO);
+    gravar('a-2', { ...REVISAO, resumo: 'Segunda chamada, texto diferente.' });
+    gravar('a-3', REVISAO);
+
+    try {
+        const { aiGate } = avaliar(pasta);
+
+        assert.equal(aiGate.mesmaMaquina.a.textoIdentico, false);
+        assert.equal(aiGate.reinicio.a.textoIdentico, true);
+        assert.match(paraMarkdown({ aiGate }), /1\.ª vs 3\.ª \(Ollama reiniciado\) \| sim \| sim \| sim/);
     } finally {
         fs.rmSync(pasta, { recursive: true, force: true });
     }

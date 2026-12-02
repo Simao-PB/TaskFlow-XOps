@@ -111,11 +111,22 @@ function avaliar(pasta) {
             compararExecucoes(nomes.filter(n => n.startsWith(`${maquina}-`)).map(n => execucoes[n][ferramenta]))
         ]));
 
+        // Experiencia do reinicio: a 1.a execucao contra a 3.a, feita depois de
+        // reiniciar o Ollama (so quando existe uma 3.a execucao).
+        const reinicio = Object.fromEntries(maquinas
+            .filter(maquina => nomes.includes(`${maquina}-1`) && nomes.includes(`${maquina}-3`))
+            .map(maquina => [
+                maquina,
+                // eslint-disable-next-line security/detect-object-injection -- ferramenta vem da lista fixa FERRAMENTAS.
+                compararExecucoes([execucoes[`${maquina}-1`][ferramenta], execucoes[`${maquina}-3`][ferramenta]])
+            ]));
+
         // eslint-disable-next-line security/detect-object-injection -- ferramenta vem da lista fixa FERRAMENTAS.
         resultado[ferramenta] = {
             // eslint-disable-next-line security/detect-object-injection -- ferramenta vem da lista fixa FERRAMENTAS.
             execucoes: Object.fromEntries(nomes.map(nome => [nome, execucoes[nome][ferramenta]])),
             mesmaMaquina: porMaquina,
+            reinicio,
             todas: compararExecucoes(todas)
         };
     }
@@ -156,7 +167,10 @@ function paraMarkdown(resultado, ambientes = []) {
         }
         linhas.push('', '| Comparação | Mesma entrada | Decisão estável | Texto idêntico |', '|---|---|---|---|');
         for (const [maquina, c] of Object.entries(dados.mesmaMaquina)) {
-            linhas.push(`| Máquina ${maquina} (2 execuções) | ${simNao(c.mesmaEntrada)} | ${simNao(c.decisaoEstavel)} | ${simNao(c.textoIdentico)} |`);
+            linhas.push(`| Máquina ${maquina} (todas as execuções) | ${simNao(c.mesmaEntrada)} | ${simNao(c.decisaoEstavel)} | ${simNao(c.textoIdentico)} |`);
+        }
+        for (const [maquina, c] of Object.entries(dados.reinicio || {})) {
+            linhas.push(`| Máquina ${maquina}: 1.ª vs 3.ª (Ollama reiniciado) | ${simNao(c.mesmaEntrada)} | ${simNao(c.decisaoEstavel)} | ${simNao(c.textoIdentico)} |`);
         }
         const t = dados.todas;
         linhas.push(`| Todas (as duas máquinas) | ${simNao(t.mesmaEntrada)} | ${simNao(t.decisaoEstavel)} | ${simNao(t.textoIdentico)} |`, '');

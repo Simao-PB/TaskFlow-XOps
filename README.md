@@ -88,7 +88,7 @@ $env:TASKFLOW_URL = "http://localhost:8080"
 | Comando | O que faz |
 |---|---|
 | `npm run check` | Verificação de sintaxe |
-| `npm test` | 124 testes automáticos |
+| `npm test` | 125 testes automáticos |
 | `npm run security` | SAST com ESLint + `eslint-plugin-security` |
 | `npm run sca` | SCA: vulnerabilidades conhecidas nas dependências (`npm audit`, falha com gravidade alta ou crítica) |
 | `npm run ai-review` | AI Gate sobre `src/app.js` (requer Ollama) |

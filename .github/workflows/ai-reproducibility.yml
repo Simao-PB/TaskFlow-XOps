@@ -1,6 +1,6 @@
 name: Reprodutibilidade da IA
 
-# Verificacao P2 do enunciado: corre cada ferramenta de IA duas vezes em cada
+# Verificacao P2 do enunciado: corre cada ferramenta de IA tres vezes em cada
 # uma de duas maquinas, com a mesma configuracao versionada, e compara as
 # decisoes e os textos. E informativo: mede, nao bloqueia a pipeline.
 on:
@@ -100,11 +100,25 @@ jobs:
             curl -s -o /dev/null http://127.0.0.1:3000/rota-que-nao-existe
           done
 
-      - name: Executar cada ferramenta duas vezes
+      - name: Executar cada ferramenta tres vezes
+        # Execucoes 1 e 2: seguidas, no mesmo processo do Ollama.
+        # Execucao 3: depois de reiniciar o Ollama, para testar se a diferenca
+        # entre a 1.a e a 2.a vem do estado deixado pelas chamadas anteriores
+        # (se a 3.a for igual a 1.a, a causa e esse estado).
         # Um erro numa execucao (ex.: resposta invalida da IA) fica registado
         # como "sem relatorio" e nao interrompe a medicao.
         run: |
-          for n in 1 2; do
+          for n in 1 2 3; do
+            if [ "$n" = "3" ]; then
+              echo "::group::Reiniciar o Ollama"
+              sudo systemctl restart ollama
+              for tentativa in $(seq 1 30); do
+                curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
+                sleep 2
+              done
+              echo "::endgroup::"
+            fi
+
             DESTINO="reports/repro/${MAQUINA}-${n}"
             mkdir -p "$DESTINO"
             rm -f reports/ai-review.json reports/ai-alerts.json reports/ai-test-suggestions.json
