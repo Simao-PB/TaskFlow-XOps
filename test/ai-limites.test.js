@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const configuracao = require('../config/ai-gate-config.json');
 const { esquema: esquemaSugestoes } = require('../scripts/ai-test-suggest');
+const { esquema: esquemaAlertas } = require('../scripts/ai-alerts');
 
 // Teste de contrato (AFL-06 e AFL-10): a resposta máxima permitida pelo
 // esquema JSON de cada componente de IA tem de caber em num_predict.
@@ -32,7 +33,21 @@ test('Sugestoes de testes: resposta maxima cabe em num_predict', () => {
     assert.ok(maximo <= ORCAMENTO, `${maximo} caracteres > num_predict ${ORCAMENTO}`);
 });
 
+// AFL-13: a analise de alertas ficou fora deste contrato ate a verificacao
+// de reprodutibilidade (P2) mostrar uma resposta cortada.
+test('Analise de alertas: resposta maxima cabe em num_predict', () => {
+    const campos = Object.values(esquemaAlertas.properties);
+    const maximo = MARGEM_BASE + campos.reduce((total, c) => total + c.maxLength, 0);
+
+    assert.ok(Number.isFinite(maximo), 'campos do esquema sem maxLength');
+    assert.ok(maximo <= ORCAMENTO, `${maximo} caracteres > num_predict ${ORCAMENTO}`);
+});
+
 test('todos os textos dos esquemas tem maxLength', () => {
+    for (const [nome, campo] of Object.entries(esquemaAlertas.properties)) {
+        assert.ok(Number.isInteger(campo.maxLength), `alertas: ${nome}`);
+    }
+
     for (const [nome, campo] of Object.entries(esquemaSugestoes.properties.testes.items.properties)) {
         assert.ok(Number.isInteger(campo.maxLength), nome);
     }

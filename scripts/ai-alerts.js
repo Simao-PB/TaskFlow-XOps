@@ -8,6 +8,20 @@ const raiz = path.resolve(__dirname, '..');
 const token = process.env.METRICS_TOKEN;
 
 const CAMPOS_ANALISE = ['resumo', 'causaPossivel', 'recomendacao'];
+
+// Limites de tamanho versionados na configuracao (AFL-13): sem maxLength, o
+// modelo podia escrever ate ao num_predict e a resposta saia cortada (JSON
+// invalido). O teste de contrato test/ai-limites.test.js garante que cabe.
+const limitesAlertas = configuracao.analiseAlertas.maxCaracteres;
+const esquema = {
+    type: 'object',
+    properties: {
+        resumo: { type: 'string', maxLength: limitesAlertas.resumo },
+        causaPossivel: { type: 'string', maxLength: limitesAlertas.causaPossivel },
+        recomendacao: { type: 'string', maxLength: limitesAlertas.recomendacao }
+    },
+    required: CAMPOS_ANALISE
+};
 const ENDERECO_PADRAO = 'http://127.0.0.1:3000';
 
 // Endereco do TaskFlow a analisar: TASKFLOW_URL ou, por omissao, a
@@ -93,20 +107,6 @@ async function analisarAlertas() {
         return;
     }
 
-    const esquema = {
-        type: 'object',
-        properties: {
-            resumo: { type: 'string' },
-            causaPossivel: { type: 'string' },
-            recomendacao: { type: 'string' }
-        },
-        required: [
-            'resumo',
-            'causaPossivel',
-            'recomendacao'
-        ]
-    };
-
     const respostaIA = await fetch(
         'http://127.0.0.1:11434/api/generate',
         {
@@ -141,6 +141,12 @@ async function analisarAlertas() {
     }
 
     const dadosIA = await respostaIA.json();
+    console.log('Motivo de conclusão:', dadosIA.done_reason);
+
+    if (dadosIA.done_reason === 'length') {
+        throw new Error('Resposta da IA cortada (length): aumentar num_predict ou reduzir os limites');
+    }
+
     const analise = validarAnaliseIA(interpretarRespostaIA(dadosIA.response));
 
     const relatorio = {
@@ -176,4 +182,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { interpretarRespostaIA, validarAnaliseIA, resolverEnderecoAlertas };
+module.exports = { esquema, interpretarRespostaIA, validarAnaliseIA, resolverEnderecoAlertas };
