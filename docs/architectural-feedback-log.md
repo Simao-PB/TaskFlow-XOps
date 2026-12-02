@@ -29,7 +29,8 @@ a causa, a decisão tomada e o que ficou por resolver.
 
 Cada entrada está registada no Jira como issue com a label
 `Architectural-Feedback`. O tipo de decisão arquitetural exposta segue as
-categorias do enunciado:
+categorias do enunciado. Chaves no Jira: AFL-01 a AFL-09 → SCRUM-31 a
+SCRUM-39; AFL-10 a AFL-13 → SCRUM-47 a SCRUM-50.
 
 | ID | Origem | Decisão arquitetural exposta | Correção estrutural |
 |---|---|---|---|
