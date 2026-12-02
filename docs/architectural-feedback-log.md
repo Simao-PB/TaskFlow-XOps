@@ -1,6 +1,6 @@
 # Architectural Feedback Log
 
-**Projeto:** TaskFlow-XOps · **Sprints:** 3 e 4 · **Tarefas:** SCRUM-24 e SCRUM-30
+**Projeto:** TaskFlow-XOps · **Sprints:** 3 a 5 · **Tarefas:** SCRUM-24, SCRUM-30 e SCRUM-42
 
 Registo das falhas e observações da pipeline que influenciaram decisões de
 arquitetura. Só inclui situações que **aconteceram de facto**, com o run do
@@ -21,6 +21,7 @@ a causa, a decisão tomada e o que ficou por resolver.
 | AFL-08 | 21/11 | CI #20–#23 (DAST) | Spider do ZAP não chega ao dashboard nem à API | Limitação documentada; rotas cobertas por testes automáticos |
 | AFL-09 | 21/11 | Testes de mutação | Testes antigos não detetavam erros de fronteira nos alertas | Testes nos limites exatos de cada regra |
 | AFL-10 | 26/11 | Workflow de sugestões de testes #1 | Resposta da IA cortada (`length`): esquema maior do que o `num_predict` | Limites na configuração e teste de contrato do orçamento de tokens |
+| AFL-11 | 02/12 | `npm test` local em Windows | Teste falha em Windows, passa no CI (Linux) | Caminho normalizado e job `windows` no CI |
 
 ## Classificação (padrão P1 do enunciado)
 
@@ -40,10 +41,13 @@ categorias do enunciado:
 | AFL-08 | Gate DAST | **Acoplamento** — as rotas da API só são descobertas através do JavaScript do frontend | Limitação documentada; rotas cobertas por testes |
 | AFL-09 | Gate de testes (mutação) | **Contrato de interface** — os limiares em `config/monitoring-alerts.json` não tinham testes nas fronteiras | Testes nos valores exatos de cada limite |
 | AFL-10 | Workflow de IA (informativo) | **Contrato de interface** — os limites do esquema JSON não estavam ligados ao orçamento de tokens do modelo | Limites versionados e teste de contrato que verifica que cabem no `num_predict` |
+| AFL-11 | Gate de testes (fora da pipeline) | **Dependência** — a pipeline validava só um sistema operativo (Linux), e o código dependia implicitamente do separador de caminhos `/` | Caminho normalizado para `/`; job `windows` com sintaxe e testes, obrigatório para publicar |
 
 AFL-01 a AFL-06 correspondem a runs falhados. AFL-07 a AFL-09 são achados dos
 gates (DAST ainda não bloqueante e testes de mutação) que expuseram decisões
-de arquitetura, registados pelo mesmo processo.
+de arquitetura, registados pelo mesmo processo. AFL-10 é um run falhado do
+workflow informativo de IA. AFL-11 é uma falha de testes que a pipeline **não**
+detetou: apareceu no computador da equipa e levou a alargar a pipeline.
 
 ## Insight arquitetural principal
 
@@ -234,6 +238,26 @@ ALTA, antes de o tornar só informativo.
   cortados aos 400 caracteres no run #2 confirmaram que o Ollama aplica o
   `maxLength` (questão em aberto no AFL-06). Detalhes em
   `docs/testes-assistidos-ia.md`.
+
+### AFL-11 — Teste falha em Windows e passa no CI
+
+- **Observação:** em 02/12, `npm test` no computador da equipa (Windows,
+  Node 26) falhou no teste "aceita apenas ficheiros .js dentro do projeto":
+  esperava `scripts/ai-gate.js` e recebeu `scripts\ai-gate.js`. No CI, todos
+  os runs estavam verdes.
+- **Causa raiz:** `resolverFicheiro` (`scripts/ai-test-suggest.js`) devolvia o
+  resultado de `path.relative`, que usa `\` em Windows. O `ai-review.js` já
+  normalizava o caminho para `/`; o script novo não. O CI corria só em Linux.
+- **Decisão arquitetural exposta — DEPENDÊNCIA:** a pipeline assumia um único
+  ambiente de execução (Linux), diferente do usado no desenvolvimento
+  (Windows). Uma pipeline verde não garantia que o projeto funcionava onde a
+  equipa o executa.
+- **Correção estrutural:** commit `da74fa0` — o caminho é sempre devolvido
+  com `/`; job `windows` no CI (sintaxe e testes em `windows-latest`), de que
+  o job `publish` passa a depender.
+- **Confirmação:** com o `path` do Windows simulado, a versão antiga devolve
+  `scripts\ai-gate.js` (o erro observado) e a corrigida `scripts/ai-gate.js`;
+  os caminhos fora do projeto continuam rejeitados.
 
 ## Decisões em aberto
 

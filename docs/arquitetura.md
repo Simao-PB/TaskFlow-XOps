@@ -1,4 +1,4 @@
-# Arquitetura do TaskFlow-XOps (Sprint 4)
+# Arquitetura do TaskFlow-XOps (versão final, Sprint 5)
 
 Este documento descreve a arquitetura atual. A arquitetura inicial (Sprints 1
 e 2) está em `ArquiteturaTaskflow.pdf` e `Documentaçaoarquitetura.pdf`; as
@@ -59,7 +59,7 @@ flowchart TB
 
 | Componente | Ficheiro | Responsabilidade |
 |---|---|---|
-| Arranque | `src/server.js` | Lê `PORT` e arranca o servidor |
+| Arranque | `src/server.js` | Lê `PORT` e arranca o servidor; mensagem clara se a porta estiver ocupada |
 | Rotas | `src/app.js` | API de tarefas, ficheiros públicos (lista fixa), endpoints de monitorização, registo de métricas |
 | Cabeçalhos | `src/security-headers.js` | Cabeçalhos de segurança de todas as respostas; `Cache-Control: no-store` na API |
 | Métricas | `src/metrics.js` | Contadores de pedidos, erros e tempos, global e por rota |
@@ -67,6 +67,8 @@ flowchart TB
 | Interface | `public/` | HTML, CSS e JavaScript, sem código inline |
 | Análise de alertas | `scripts/ai-alerts.js` | Pede ao Ollama resumo, causa possível e recomendação; valida e guarda o relatório |
 | AI Gate | `scripts/ai-review.js`, `scripts/ai-gate.js` | Análise de código com IA e decisão PASS/FAIL |
+| Sugestões de testes | `scripts/ai-test-suggest.js` | Pede ao Ollama testes para uma função; workflow informativo `ai-test-suggestions.yml` (ver `docs/testes-assistidos-ia.md`) |
+| Contentor | `Dockerfile` | Imagem com Node fixo, sem root e sem o token, com HEALTHCHECK |
 
 ## 3. Fluxos
 
@@ -152,9 +154,17 @@ flowchart LR
         K1["docker build"] --> K2["Contentor com<br/>token aleatório"] --> K3["Health, 401/200<br/>e healthy"]
     end
 
+    G --> W
+
+    subgraph W["Job windows"]
+        direction TB
+        W1["Sintaxe"] --> W2["Testes"]
+    end
+
     Q --> P
     DA --> P
     DK --> P
+    W --> P
 
     subgraph P["Job publish (só main)"]
         direction TB
@@ -162,10 +172,15 @@ flowchart LR
     end
 ```
 
-Os jobs `quality`, `dast` e `docker` correm em paralelo: um FAIL do AI Gate
-não esconde os resultados do DAST, e o DAST não espera pelos minutos do
-Ollama. O job `publish` só corre em *push* para a `main` e só depois de os três
-passarem: nenhuma imagem é publicada sem passar por todos os gates.
+Os jobs `quality`, `dast`, `docker` e `windows` correm em paralelo: um FAIL
+do AI Gate não esconde os resultados do DAST, e o DAST não espera pelos
+minutos do Ollama. O job `windows` repete a sintaxe e os testes no sistema
+usado pela equipa (AFL-11). O job `publish` só corre em *push* para a `main` e
+só depois de os quatro passarem: nenhuma imagem é publicada sem passar por
+todos os gates.
+
+As sugestões de testes com IA correm num workflow separado
+(`ai-test-suggestions.yml`), que nunca bloqueia a pipeline.
 
 | Verificação | Bloqueia a pipeline quando |
 |---|---|
@@ -175,6 +190,7 @@ passarem: nenhuma imagem é publicada sem passar por todos os gates.
 | AI Gate | Problema pendente de gravidade ≥ ALTA, ou resposta da IA inválida |
 | DAST | Aviso ou falha do ZAP não marcado como `IGNORE` em `config/zap-rules.tsv` |
 | Docker | A imagem não constrói, o contentor não responde, a autenticação falha ou o HEALTHCHECK não chega a `healthy` |
+| Windows | Erro de sintaxe ou teste que falha em Windows |
 
 ## 4. Decisões de arquitetura
 
@@ -231,11 +247,11 @@ passarem: nenhuma imagem é publicada sem passar por todos os gates.
 
 ## 7. Evolução desde os Sprints 1 e 2
 
-| Aspeto | Sprints 1–2 | Sprint 4 |
-|---|---|---|
-| Frontend | `index.html` com JavaScript inline | HTML sem código inline + dashboard |
-| Backend | Rotas de tarefas | + métricas, alertas, endpoints protegidos, cabeçalhos de segurança, lista fixa de ficheiros |
-| IA | Apenas no desenvolvimento (ChatGPT) | AI Gate na pipeline e análise de alertas |
-| Pipeline | Sintaxe e testes | + SAST, AI Gate, DAST e imagem Docker, com publicação no `ghcr.io` |
-| Testes | 9 (fim do Sprint 2) | 87 |
-| Documentação de decisões | Justificação da arquitetura | + Architectural Feedback Log com evidência de runs |
+| Aspeto | Sprints 1–2 | Sprints 3–4 | Sprint 5 (final) |
+|---|---|---|---|
+| Frontend | `index.html` com JavaScript inline | HTML sem código inline + dashboard | Interface principal redesenhada (cartões, filtros, progresso, modo escuro, acessibilidade) |
+| Backend | Rotas de tarefas | + métricas, alertas, endpoints protegidos, cabeçalhos de segurança, lista fixa de ficheiros | Sem alterações de fundo |
+| IA | Apenas no desenvolvimento (ChatGPT) | AI Gate na pipeline e análise de alertas | + sugestões de testes com IA (informativas); decisão de manter o AI Gate bloqueante |
+| Pipeline | Sintaxe e testes | + SAST, AI Gate e DAST | + imagem Docker testada, publicação no `ghcr.io` e testes em Windows |
+| Testes | 9 (fim do Sprint 2) | 87 | 117 |
+| Documentação de decisões | Justificação da arquitetura | + Architectural Feedback Log com evidência de runs | + classificação P1, issues no Jira, avaliação dos testes com IA |
