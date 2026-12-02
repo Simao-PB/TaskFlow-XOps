@@ -32,6 +32,13 @@ jobs:
       - name: Analise estatica de seguranca SAST
         run: npm run security
 
+      - name: Analise de dependencias SCA
+        # Falha com vulnerabilidades altas ou criticas conhecidas nas
+        # dependencias (incluindo as de desenvolvimento, que correm no CI e
+        # nos computadores da equipa). Antes deste passo, uma vulnerabilidade
+        # critica no cross-spawn passou sem bloquear a pipeline (AFL-12).
+        run: npm run sca
+
       - name: Instalar e iniciar Ollama
         # Versao fixa para a analise ser reprodutivel: sem isto, o script
         # instala sempre a versao mais recente. A v0.40.17 (20/11/2026)

@@ -90,6 +90,7 @@ $env:TASKFLOW_URL = "http://localhost:8080"
 | `npm run check` | Verificação de sintaxe |
 | `npm test` | 117 testes automáticos |
 | `npm run security` | SAST com ESLint + `eslint-plugin-security` |
+| `npm run sca` | SCA: vulnerabilidades conhecidas nas dependências (`npm audit`, falha com gravidade alta ou crítica) |
 | `npm run ai-review` | AI Gate sobre `src/app.js` (requer Ollama) |
 | `node scripts/ai-review.js <ficheiro.js>` | AI Gate sobre outro ficheiro do projeto |
 
@@ -98,7 +99,7 @@ $env:TASKFLOW_URL = "http://localhost:8080"
 O workflow `.github/workflows/ci.yml` corre em cada *push* e *pull request*,
 com quatro jobs em paralelo e um de entrega:
 
-- **`quality`** — sintaxe → testes → SAST → instalação do Ollama (versão fixa)
+- **`quality`** — sintaxe → testes → SAST → SCA (`npm audit`) → instalação do Ollama (versão fixa)
   → AI Gate → relatório da IA como artefacto.
 - **`dast`** — arranca uma instância temporária do TaskFlow → OWASP ZAP
   Baseline (passivo) → relatórios como artefacto. Falha com qualquer aviso

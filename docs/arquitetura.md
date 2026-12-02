@@ -12,7 +12,7 @@ duas camadas transversais:
 
 - **Observabilidade**, dentro do servidor: métricas, alertas e análise com IA.
 - **Qualidade e segurança**, fora da aplicação: a pipeline CI/CD com testes,
-  SAST, AI Gate e DAST.
+  SAST, SCA (dependências), AI Gate e DAST.
 
 O servidor usa apenas o módulo `http` nativo do Node.js (sem Express) e não
 tem dependências de execução.
@@ -139,7 +139,7 @@ flowchart LR
 
     subgraph Q["Job quality"]
         direction TB
-        Q1["Sintaxe"] --> Q2["Testes"] --> Q3["SAST<br/>ESLint Security"] --> Q4["Ollama<br/>versão fixa"] --> Q5["AI Gate"] --> Q6["Relatório IA<br/>(artefacto)"]
+        Q1["Sintaxe"] --> Q2["Testes"] --> Q3["SAST<br/>ESLint Security"] --> Q3b["SCA<br/>npm audit"] --> Q4["Ollama<br/>versão fixa"] --> Q5["AI Gate"] --> Q6["Relatório IA<br/>(artefacto)"]
     end
 
     subgraph DA["Job dast"]
@@ -187,6 +187,7 @@ As sugestões de testes com IA correm num workflow separado
 | Sintaxe | Erro de sintaxe |
 | Testes | Qualquer teste falha |
 | SAST | Qualquer aviso do ESLint (`--max-warnings=0`) |
+| SCA | Vulnerabilidade conhecida de gravidade alta ou crítica numa dependência (`npm audit --audit-level=high`) |
 | AI Gate | Problema pendente de gravidade ≥ ALTA, ou resposta da IA inválida |
 | DAST | Aviso ou falha do ZAP não marcado como `IGNORE` em `config/zap-rules.tsv` |
 | Docker | A imagem não constrói, o contentor não responde, a autenticação falha ou o HEALTHCHECK não chega a `healthy` |
@@ -252,6 +253,6 @@ As sugestões de testes com IA correm num workflow separado
 | Frontend | `index.html` com JavaScript inline | HTML sem código inline + dashboard | Interface principal redesenhada (cartões, filtros, progresso, modo escuro, acessibilidade) |
 | Backend | Rotas de tarefas | + métricas, alertas, endpoints protegidos, cabeçalhos de segurança, lista fixa de ficheiros | Sem alterações de fundo |
 | IA | Apenas no desenvolvimento (ChatGPT) | AI Gate na pipeline e análise de alertas | + sugestões de testes com IA (informativas); decisão de manter o AI Gate bloqueante |
-| Pipeline | Sintaxe e testes | + SAST, AI Gate e DAST | + imagem Docker testada, publicação no `ghcr.io` e testes em Windows |
+| Pipeline | Sintaxe e testes | + SAST, AI Gate e DAST | + SCA das dependências, imagem Docker testada, publicação no `ghcr.io` e testes em Windows |
 | Testes | 9 (fim do Sprint 2) | 87 | 117 |
 | Documentação de decisões | Justificação da arquitetura | + Architectural Feedback Log com evidência de runs | + classificação P1, issues no Jira, avaliação dos testes com IA |

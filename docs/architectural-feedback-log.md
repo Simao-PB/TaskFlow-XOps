@@ -22,6 +22,7 @@ a causa, a decisão tomada e o que ficou por resolver.
 | AFL-09 | 21/11 | Testes de mutação | Testes antigos não detetavam erros de fronteira nos alertas | Testes nos limites exatos de cada regra |
 | AFL-10 | 26/11 | Workflow de sugestões de testes #1 | Resposta da IA cortada (`length`): esquema maior do que o `num_predict` | Limites na configuração e teste de contrato do orçamento de tokens |
 | AFL-11 | 02/12 | `npm test` local em Windows | Teste falha em Windows, passa no CI (Linux) | Caminho normalizado e job `windows` no CI |
+| AFL-12 | 02/12 | Log do CI (aviso do `npm ci`) | Vulnerabilidade crítica numa dependência sem bloquear a pipeline | Dependência atualizada e gate SCA (`npm audit`) |
 
 ## Classificação (padrão P1 do enunciado)
 
@@ -42,12 +43,14 @@ categorias do enunciado:
 | AFL-09 | Gate de testes (mutação) | **Contrato de interface** — os limiares em `config/monitoring-alerts.json` não tinham testes nas fronteiras | Testes nos valores exatos de cada limite |
 | AFL-10 | Workflow de IA (informativo) | **Contrato de interface** — os limites do esquema JSON não estavam ligados ao orçamento de tokens do modelo | Limites versionados e teste de contrato que verifica que cabem no `num_predict` |
 | AFL-11 | Gate de testes (fora da pipeline) | **Dependência** — a pipeline validava só um sistema operativo (Linux), e o código dependia implicitamente do separador de caminhos `/` | Caminho normalizado para `/`; job `windows` com sintaxe e testes, obrigatório para publicar |
+| AFL-12 | Gate de segurança em falta | **Dependência** — as dependências de terceiros não eram verificadas: o SAST só analisa o código da equipa | Dependência atualizada; passo SCA (`npm audit --audit-level=high`) no job `quality` |
 
 AFL-01 a AFL-06 correspondem a runs falhados. AFL-07 a AFL-09 são achados dos
 gates (DAST ainda não bloqueante e testes de mutação) que expuseram decisões
 de arquitetura, registados pelo mesmo processo. AFL-10 é um run falhado do
-workflow informativo de IA. AFL-11 é uma falha de testes que a pipeline **não**
-detetou: apareceu no computador da equipa e levou a alargar a pipeline.
+workflow informativo de IA. AFL-11 e AFL-12 são falhas que a pipeline **não**
+detetou (um teste em Windows e uma vulnerabilidade numa dependência) e que
+levaram a alargá-la.
 
 ## Insight arquitetural principal
 
@@ -258,6 +261,28 @@ ALTA, antes de o tornar só informativo.
 - **Confirmação:** com o `path` do Windows simulado, a versão antiga devolve
   `scripts\ai-gate.js` (o erro observado) e a corrigida `scripts/ai-gate.js`;
   os caminhos fora do projeto continuam rejeitados.
+
+### AFL-12 — Vulnerabilidade crítica numa dependência não bloqueia a pipeline
+
+- **Observação:** em 02/12, no log do job `dast` do CI (commit `534812d`), o
+  `npm ci` avisou "1 critical severity vulnerability". O `npm audit`
+  identificou o `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m: injeção de comandos
+  em Windows ao lançar ficheiros *batch*), trazido pelo ESLint. Todos os runs
+  anteriores estavam verdes.
+- **Causa raiz:** a pipeline não tinha nenhuma verificação de dependências. O
+  SAST (ESLint Security) analisa só o código da equipa em `src/`, e o aviso do
+  `npm ci` é apenas informativo.
+- **Decisão arquitetural exposta — DEPENDÊNCIA:** o projeto confiava nas
+  dependências de terceiros sem as verificar. Mesmo sendo só de
+  desenvolvimento (não entram na imagem Docker), correm no CI e nos
+  computadores da equipa, que usam Windows, o sistema afetado.
+- **Correção estrutural:** commit `b44442b` atualiza o `cross-spawn` para a
+  7.1.2 (`npm audit fix`, só o `package-lock.json`). O passo **SCA**
+  (`npm run sca` = `npm audit --audit-level=high`) entra no job `quality` e
+  bloqueia a pipeline com vulnerabilidades altas ou críticas.
+- **Confirmação:** com o `package-lock.json` antigo, `npm run sca` termina com
+  erro (exit 1); com o atualizado, passa (exit 0). Testes e SAST continuam a
+  passar.
 
 ## Decisões em aberto
 
