@@ -130,6 +130,9 @@ async function analisarAlertas() {
                     JSON.stringify(dados.alertas),
                 format: esquema,
                 stream: false,
+                // Descarrega o modelo no fim do pedido: a chamada seguinte comeca de um
+                // estado limpo e da o mesmo texto (verificacao de reprodutibilidade).
+                keep_alive: configuracao.keepAlive,
                 options: configuracao.opcoes
             }),
             signal: AbortSignal.timeout(configuracao.timeoutMs)

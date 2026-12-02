@@ -67,6 +67,9 @@ jobs:
           export OLLAMA_V=$(ollama --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -1)
           export DIGEST=$(ollama list | awk -v m="$MODELO" '$1==m {print $2}')
           export CPU=$(lscpu | sed -n 's/^Model name:[[:space:]]*//p')
+          # Instrucoes vetoriais usadas pelo motor do modelo: os runs anteriores
+          # sugerem que a mesma familia de instrucoes da o mesmo texto.
+          export VETORIAIS=$(grep -o -w -E 'avx|avx2|avx512f|avx512_vnni|avx512_bf16|avx_vnni|amx_tile' /proc/cpuinfo | sort -u | tr '\n' ' ')
           export CONFIG=$(cat config/ai-gate-config.json config/ai-gate-prompt.txt config/ai-test-prompt.txt config/ai-gate-approvals.json | sha256sum | cut -c1-12)
           node -e '
             const fs = require("node:fs");
@@ -75,7 +78,7 @@ jobs:
               ollama: process.env.OLLAMA_V,
               modelo: `${process.env.MODELO} (${process.env.DIGEST})`,
               configuracao: process.env.CONFIG,
-              cpu: process.env.CPU
+              cpu: `${process.env.CPU} [${process.env.VETORIAIS.trim()}]`
             };
             fs.writeFileSync(`reports/repro/ambiente-${process.env.MAQUINA}.json`, JSON.stringify(ambiente, null, 2));
             console.log(ambiente);

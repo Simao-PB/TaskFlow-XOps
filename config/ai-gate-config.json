@@ -7,6 +7,7 @@
     "num_predict": 2400,
     "num_ctx": 8192
   },
+  "keepAlive": 0,
   "limiteRejeicao": "ALTA",
   "maxProblemas": 2,
   "maxCaracteres": {
