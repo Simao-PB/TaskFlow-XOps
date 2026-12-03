@@ -115,8 +115,45 @@ no fim do sprint e é registada no fim desta secção.
 
 ## 6. Sprint 5 — Retrospetiva
 
-*A preencher no fim do sprint:*
+### O que correu bem
 
-| O que correu bem | O que correu mal | O que mudar |
-|---|---|---|
-| | | |
+- **AI Gate estável:** desde o `maxLength` (run #36) não voltou a bloquear a
+  pipeline sem razão, e as aprovações manuais não precisaram de nenhuma entrada
+  nova. Por isso foi possível mantê-lo bloqueante (S5-7).
+- **Falhas transformadas em melhorias:** cada falha foi registada no
+  Architectural Feedback Log e no Jira, com a causa raiz e uma correção
+  estrutural. São 13 entradas no total, 4 delas neste sprint (AFL-10 a 13).
+- **PRs pequenos e verificados:** do PR #2 ao PR #8, cada PR teve um objetivo
+  e foi integrado com a pipeline verde.
+- **Teste antes da correção:** no AFL-13, o teste de contrato foi alargado
+  primeiro e falhou com o código antigo; só depois veio a correção.
+- **Entrega contínua:** a imagem Docker é testada no CI e publicada
+  automaticamente em cada merge na `main`.
+
+### O que correu mal
+
+- **Trabalho concentrado em poucos dias:** os commits do sprint estão em dois
+  dias, 26/11 e 02/12. De 27/11 a 01/12 não houve atividade registada, e as
+  dailies não foram regulares.
+- **A pipeline não detetava tudo:** a falha em Windows (AFL-11) e a
+  vulnerabilidade numa dependência (AFL-12) foram encontradas fora da
+  pipeline, porque ela só testava em Linux e não analisava as dependências.
+- **Correção aplicada ferramenta a ferramenta:** o problema das respostas
+  cortadas (`length`) voltou pela quarta vez no AFL-13, porque o limite tinha
+  sido aplicado ao AI Gate e às sugestões de testes, mas não à análise de
+  alertas.
+- **Jira atrasado em relação ao código:** o Sprint 4 foi registado no Jira
+  retroativamente, e as evidências de algumas tarefas só foram organizadas no
+  fim do sprint.
+- **Entregáveis finais deixados para o fim:** o relatório IEEE e a
+  demonstração (S5-6) ainda não começaram a 03/12.
+
+### O que mudar
+
+| Ação | Como verificar |
+|---|---|
+| Fazer a daily em todos os dias de trabalho, mesmo que curta, e registá-la no próprio dia | Uma linha por dia de trabalho em `docs/scrum.md` |
+| Atualizar a issue do Jira no mesmo dia do commit (estado e evidência) | Jira e repositório coerentes em cada daily |
+| Quando uma falha afeta um tipo de componente, corrigir todos os componentes desse tipo e cobri-los com um teste | O teste de contrato cobre as três ferramentas de IA |
+| Testar no ambiente onde a equipa trabalha, além do CI em Linux | O job `windows` é obrigatório para publicar |
+| Começar os entregáveis finais (relatório, demonstração) a meio do sprint, não no fim | Rascunho do relatório antes da última semana |
