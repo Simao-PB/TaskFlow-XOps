@@ -46,6 +46,10 @@ relatório IEEE).
 | S5-5 | SCRUM-44 | Evidências Scrum do Sprint 5 | Alta | Planning, dailies, review e retrospetiva registados; rotação de PO documentada |
 | S5-6 | SCRUM-45 | Relatório final IEEE e preparação da demo | Alta | Relatório até 10 páginas no template IEEE; guião da demonstração |
 | S5-7 | SCRUM-46 | Pequenas correções técnicas | Baixa | Endereço configurável em `scripts/ai-alerts.js`; contagem do `npm test`; decisão sobre o AI Gate ser bloqueante |
+| S5-8 | SCRUM-51 | Reprodutibilidade das ferramentas de IA (padrão P2) — acrescentado a 02/12 | Alta | As 3 ferramentas de IA executadas várias vezes em mais de uma máquina; causa da instabilidade identificada e mitigação verificada |
+
+Durante o sprint foram também registadas no Jira as falhas AFL-10 a AFL-13
+(SCRUM-47 a SCRUM-50), com a label `Architectural-Feedback`.
 
 ### Definition of Done (Sprint 5)
 
@@ -62,12 +66,52 @@ Registo das reuniões diárias: o que foi feito, o que se segue e impedimentos.
 | Data | Feito | A seguir | Impedimentos |
 |---|---|---|---|
 | 26/11 | PR #2 (documentação SCRUM-30) integrado na `main`. **S5-1:** interface principal redesenhada (commits `2625d80`, `c91c404`). **S5-3:** 9 issues Architectural Feedback criadas no Jira (SCRUM-31 a 39) e classificação no log (commit `0396fbf`). **S5-5:** este registo; Sprint 4 registado no Jira (retroativamente, com as SCRUM-25 a 30) e Sprint 5 criado e iniciado com as SCRUM-40 a 46 | S5-2 (Docker e deploy), S5-4 | POs dos Sprints 1–3 por confirmar |
-| | | | |
+| 02/12 | **S5-2:** `Dockerfile`, jobs `docker` e `publish` no CI e documentação (commits `ab0c42f`, `ea91d42`, `cb72c79`; PR #3). **S5-4:** sugestões de testes com IA, revistas pela equipa, com taxa de aproveitamento documentada (commits `db4d0cc`, `198216d`, `bcb22ce`; PR #4); o esquema das sugestões excedia o orçamento de tokens (AFL-10, commit `db17ee8`). **S5-7:** endereço configurável na análise de alertas, `npm test` com a contagem exata e decisão de manter o AI Gate bloqueante (commits `e78b6ee`, `52a9d9a`; PR #5). Caminho relativo corrigido para Windows e mensagem clara com a porta ocupada (commit `da74fa0`). POs dos Sprints 1–3 registados | Testes também em Windows no CI; verificar a reprodutibilidade das ferramentas de IA (padrão P2) | — |
+| 03/12 | **AFL-11:** job `windows` no CI, obrigatório para publicar (commit `534812d`). **AFL-12:** vulnerabilidade crítica no `cross-spawn` corrigida e gate SCA (`npm audit`) no job `quality` (commits `b44442b`, `66db2ef`). PR #6 integrado. **S5-8** criado no Jira (SCRUM-51): workflow "Reprodutibilidade da IA" (commit `882d11b`), AFL-13 encontrado e corrigido (commit `8dac7ff`), experiência do reinício do Ollama (commit `c650725`) e mitigação `keepAlive: 0` (commit `7104d87`), com 18/18 textos iguais no run #4; resultados em `docs/reprodutibilidade-ai-gate.md` (commit `3fae7b5`). PR #7 integrado; CI/CD #83 verde na `main`, com a imagem publicada. **Jira:** AFL-10 a 13 registados (SCRUM-47 a 50) e todas as issues com a mesma estrutura | Sprint Review e retrospetiva; relatório IEEE e guião da demonstração (S5-6); tornar público o pacote da imagem no GitHub Container Registry | — |
 
 ## 5. Sprint 5 — Review
 
-*A preencher no fim do sprint:* itens concluídos e não concluídos,
-demonstração feita, feedback recebido.
+**Estado a 03/12/2026.** A reunião de review, com a demonstração, realiza-se
+no fim do sprint e é registada no fim desta secção.
+
+### Itens concluídos
+
+| ID | Jira | Item | Evidência |
+|---|---|---|---|
+| S5-1 | SCRUM-40 | Interface principal | Commits `2625d80` e `c91c404`; validada no Chromium (desktop, telemóvel e modo escuro), sem violações de CSP |
+| S5-2 | SCRUM-41 | Docker e entrega contínua | PR #3; jobs `docker` e `publish`; imagem `ghcr.io/simao-pb/taskflow-xops` publicada a cada push para a `main` com a pipeline verde |
+| S5-3 | SCRUM-42 | Architectural Feedback no Jira | 13 issues com a label `Architectural-Feedback` (SCRUM-31 a 39 e 47 a 50), uma por entrada do log |
+| S5-4 | SCRUM-43 | Testes assistidos por IA | PR #4; `docs/testes-assistidos-ia.md` com a taxa de aproveitamento e exemplos |
+| S5-7 | SCRUM-46 | Pequenas correções técnicas | PR #5; decisão sobre o AI Gate registada no Architectural Feedback Log |
+| S5-8 | SCRUM-51 | Reprodutibilidade das ferramentas de IA (P2) | PR #7; runs #1 a #4 do workflow "Reprodutibilidade da IA"; `docs/reprodutibilidade-ai-gate.md` |
+
+### Itens não concluídos
+
+| ID | Jira | Item | Falta |
+|---|---|---|---|
+| S5-5 | SCRUM-44 | Evidências Scrum | Reunião de review e retrospetiva |
+| S5-6 | SCRUM-45 | Relatório IEEE e demonstração | Relatório final e guião da demonstração |
+
+### Incremento entregue
+
+- Pipeline com 5 jobs, todos verdes no CI/CD #83 (`main`, commit
+  `f827655`):
+  - `quality`: sintaxe, testes, SAST, SCA e AI Gate;
+  - `dast`: OWASP ZAP;
+  - `docker`: imagem e health check;
+  - `windows`: sintaxe e testes;
+  - `publish`: publicação da imagem.
+- 125 testes automáticos a passar.
+- Três ferramentas de IA com configuração versionada e reprodutibilidade
+  verificada: AI Gate (bloqueante), análise de alertas e sugestões de testes
+  (informativas).
+- Quatro falhas novas registadas e corrigidas durante o sprint (AFL-10 a
+  AFL-13). Duas delas (AFL-11 e AFL-12) mostraram verificações que a pipeline
+  não fazia: testes em Windows e análise das dependências (SCA).
+
+### Reunião de review
+
+*A registar na reunião:* data, demonstração feita e feedback recebido.
 
 ## 6. Sprint 5 — Retrospetiva
 
