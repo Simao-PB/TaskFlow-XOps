@@ -131,8 +131,8 @@ docker build -t taskflow-xops .
 docker run --rm -p 3000:3000 -e METRICS_TOKEN="escolhe-um-token-teu" taskflow-xops
 ```
 
-Ou, depois da primeira publicação na `main`, com a imagem do registo
-(pode exigir `docker login ghcr.io` enquanto o pacote for privado):
+Ou com a imagem publicada no GitHub Container Registry (pública, não exige
+login):
 
 ```powershell
 docker run --rm -p 3000:3000 -e METRICS_TOKEN="escolhe-um-token-teu" ghcr.io/simao-pb/taskflow-xops:latest
