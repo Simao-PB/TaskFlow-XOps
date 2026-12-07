@@ -1,0 +1,568 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{document}
+
+\title{TaskFlow-XOps: uma pipeline X-Ops com análise de código por IA,
+feedback arquitetural e verificação de reprodutibilidade}
+
+\author{\IEEEauthorblockN{Simão Pereira e Tiago Bolota}
+\IEEEauthorblockA{Plataformas e Serviços X-Ops, 3.º ano, 2026/27\\
+Universidade da Beira Interior, Covilhã, Portugal}}
+
+\maketitle
+
+\begin{abstract}
+Este relatório descreve o desenvolvimento do TaskFlow-XOps, um gestor de
+tarefas em Node.js usado como caso de estudo de práticas X-Ops ao longo de
+cinco sprints Scrum. A pipeline de integração e entrega contínua final tem
+cinco jobs: qualidade (sintaxe, 125 testes, SAST, SCA e um \emph{AI Gate}
+bloqueante com um modelo local), DAST com OWASP ZAP, construção e teste de
+uma imagem Docker, testes em Windows e publicação da imagem. Cada falha da
+pipeline foi registada num \emph{Architectural Feedback Log} com a decisão
+arquitetural que expôs; das 13 entradas, sete revelaram problemas de contrato
+de interface, quatro de dependência e três de acoplamento (uma delas
+classificada em duas categorias). Dos 91 runs da pipeline, 11 falharam, dez
+dos quais por causa do AI Gate e nenhum por testes, SAST ou DAST; depois de
+introduzidos limites estruturais à volta do modelo, os 57 runs seguintes
+terminaram sem falhas. A verificação de reprodutibilidade mostrou que as
+decisões das três ferramentas de IA são estáveis, mas o texto não era: com
+temperatura 0 e \emph{seed} fixa, o texto dependia do estado do servidor do
+modelo entre pedidos. Com o modelo descarregado depois de cada chamada, 18 de
+18 execuções deram o mesmo texto. Conclui-se que um componente não
+determinístico só é aceitável num gate bloqueante quando rodeado de
+contratos verificáveis, e que a IA é útil como ponto de partida revisto por
+pessoas, não como decisor autónomo.
+\end{abstract}
+
+\begin{IEEEkeywords}
+DevSecOps, integração contínua, análise de código com IA, SAST, DAST,
+reprodutibilidade, feedback arquitetural, Scrum.
+\end{IEEEkeywords}
+
+\section{Introdução}
+
+As práticas X-Ops estendem o DevOps a outras preocupações do ciclo de vida do
+software, como a segurança (DevSecOps), a observabilidade e, mais
+recentemente, o uso de modelos de IA dentro da própria pipeline. O objetivo
+deste projeto foi aplicar essas práticas a um sistema pequeno, mas real, e
+avaliar criticamente o que funcionou e o que não funcionou.
+
+O sistema escolhido, o TaskFlow, é um gestor de tarefas (criar, listar,
+concluir e reabrir) desenvolvido por uma equipa de dois elementos ao longo de
+cinco sprints. Ao protótipo inicial foram acrescentados, sprint a sprint:
+análise estática de segurança, análise de código com IA, observabilidade com
+alertas, análise dinâmica de segurança, entrega contínua com contentores e uma
+verificação da reprodutibilidade das ferramentas de IA.
+
+As contribuições deste trabalho são:
+\begin{itemize}
+\item uma pipeline completa (\emph{build}, testes, segurança, IA e entrega)
+  em que nenhuma verificação foi desativada para a fazer passar;
+\item um registo sistemático das falhas da pipeline e das decisões de
+  arquitetura que cada uma expôs (padrão P1 do enunciado);
+\item uma verificação experimental da reprodutibilidade de três ferramentas
+  de IA, com a causa da instabilidade identificada e mitigada (padrão P2);
+\item uma avaliação quantitativa de testes sugeridos por IA, com testes de
+  mutação.
+\end{itemize}
+
+O resto do relatório está organizado assim: a Secção~II descreve o método
+(processo, arquitetura e pipeline); a Secção~III apresenta os resultados; a
+Secção~IV discute as lições aprendidas; a Secção~V faz a reflexão crítica e
+ética sobre o uso de IA; a Secção~VI apresenta as limitações e o trabalho
+futuro, e a Secção~VII conclui.
+
+\section{Método}
+
+\subsection{Processo Scrum}
+
+O trabalho foi organizado em cinco sprints Scrum~\cite{scrumguide}, geridos
+no Jira (projeto SCRUM). No Sprint~1 a equipa assinou um \emph{Team
+Contract}. O papel de \emph{Product Owner} (PO) rodou em todos os sprints
+(Tabela~\ref{tab:sprints}). Cada tarefa no Jira tem a mesma estrutura
+(objetivo, o que é necessário fazer, critério de conclusão) e um comentário
+com o trabalho realizado, as evidências (commits, runs, documentos) e o
+resultado. O registo do Sprint~5 (planning, dailies, review e retrospetiva)
+está em \texttt{docs/scrum.md}.
+
+\begin{table}[!t]
+\caption{Sprints, Product Owner e objetivo}
+\label{tab:sprints}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l l Y@{}}
+\toprule
+Sprint & PO & Objetivo \\
+\midrule
+1 & Simão & Protótipo funcional, repositório, testes e CI inicial \\
+2 & Tiago & Consolidar o protótipo, SAST e documentação da arquitetura \\
+3 & Simão & Análise de código com IA na pipeline, configuração versionada \\
+4 & Tiago & Observabilidade, alertas com IA, DAST e documentação \\
+5 & Simão & Entrega contínua, interface, evidências P1/P2, relatório \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A \emph{Definition of Done} do Sprint~5 exigia: pipeline verde no commit
+final da tarefa; nenhuma verificação desativada nem aviso aprovado
+automaticamente; documentação atualizada quando a tarefa muda a arquitetura;
+e evidência registada no Jira.
+
+\subsection{Arquitetura}
+
+O TaskFlow segue uma arquitetura cliente-servidor em camadas (interface, API
+HTTP e armazenamento em memória), mantida desde o Sprint~1. O servidor usa
+apenas o módulo \texttt{http} nativo do Node.js, sem dependências de
+execução. Foram acrescentadas duas camadas transversais:
+\begin{itemize}
+\item \textbf{Observabilidade}, dentro do servidor: métricas HTTP por rota,
+  regras de alerta configuráveis (taxa de erros acima de 20\% é ALTA; tempo
+  médio acima de 50~ms e do dobro da média global é MEDIA), um
+  \emph{dashboard} e uma análise de alertas com IA executada à parte.
+\item \textbf{Qualidade e segurança}, fora da aplicação: a pipeline CI/CD.
+\end{itemize}
+
+Os endpoints de monitorização exigem um token passado por variável de
+ambiente; sem o token configurado respondem 503, e sem token válido
+respondem 401. Todas as respostas levam cabeçalhos de segurança, incluindo
+uma \emph{Content Security Policy} sem \texttt{'unsafe-inline'}, o que
+obrigou a retirar todo o JavaScript e CSS do HTML. Os ficheiros públicos são
+servidos a partir de uma lista fixa, de modo que o caminho pedido nunca é
+usado para aceder ao disco.
+
+\subsection{Pipeline CI/CD}
+
+A pipeline corre no GitHub Actions em cada \emph{push} e \emph{pull
+request} (Tabela~\ref{tab:pipeline}). Os quatro primeiros jobs correm em
+paralelo, para que um FAIL do AI Gate não esconda o resultado do DAST. A
+publicação só acontece em \emph{push} para a \texttt{main} e só depois de os
+quatro passarem, de modo que nenhuma imagem é publicada sem passar por todos
+os gates. A publicação usa o token do próprio GitHub Actions, sem segredos
+guardados no repositório.
+
+\begin{table}[!t]
+\caption{Jobs da pipeline e critério de bloqueio}
+\label{tab:pipeline}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l Y@{}}
+\toprule
+Job & Etapas e critério de bloqueio \\
+\midrule
+\texttt{quality} & Sintaxe; testes (\texttt{node:test}); SAST com ESLint e
+\texttt{eslint-plugin-security}~\cite{eslintsec}, com zero avisos; SCA com
+\texttt{npm audit}, bloqueando vulnerabilidades altas ou críticas; AI Gate,
+bloqueando problemas pendentes de gravidade ALTA ou respostas inválidas \\
+\texttt{dast} & Instância temporária com token aleatório; OWASP ZAP
+Baseline~\cite{zap} (passivo); bloqueia qualquer aviso não revisto \\
+\texttt{docker} & Constrói a imagem, arranca o contentor e verifica
+\emph{health check}, autenticação (401/200) e estado \emph{healthy} \\
+\texttt{windows} & Sintaxe e testes em Windows, o sistema da equipa \\
+\texttt{publish} & Só na \texttt{main}: publica a imagem no GitHub Container
+Registry \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Ferramentas de IA na pipeline}
+
+Foram usadas três ferramentas de IA, todas com o modelo local
+\texttt{qwen2.5-coder:1.5b} servido pelo Ollama~\cite{ollama}, sem APIs
+pagas e sem enviar código a serviços externos:
+\begin{itemize}
+\item \textbf{AI Gate} (bloqueante): analisa \texttt{src/app.js} e devolve
+  até dois problemas, com gravidade, linha e sugestão, num esquema JSON.
+  Avisos já revistos pela equipa podem ser aprovados em
+  \texttt{config/ai-gate-approvals.json}, ligados ao SHA-256 do ficheiro.
+\item \textbf{Análise de alertas} (informativa): resume os alertas de
+  monitorização e propõe uma causa possível e uma recomendação.
+\item \textbf{Sugestões de testes} (informativa): propõe testes para uma
+  função; o código gerado só é executado no runner descartável do CI.
+\end{itemize}
+
+Toda a configuração está versionada com o código: modelo e digest, versão
+fixa do Ollama (0.40.16), temperatura~0, \emph{seed}~42, \texttt{num\_predict}
+2400, \texttt{num\_ctx} 8192, \texttt{keepAlive}~0, limites de tamanho de
+cada campo do esquema JSON e as instruções do modelo. Um teste de contrato
+(\texttt{test/ai-limites.test.js}) garante que a resposta máxima de cada
+esquema cabe no \texttt{num\_predict}.
+
+\subsection{Architectural Feedback Log}
+
+Cada falha da pipeline, e cada achado relevante dos gates, foi registado em
+\texttt{docs/architectural-feedback-log.md} e no Jira, como issue com a
+label \texttt{Architectural-Feedback}. Cada entrada indica a falha observada
+(com o run ou commit que a comprova), a causa raiz, a decisão arquitetural
+exposta (acoplamento, dependência ou contrato de interface) e a correção
+estrutural. Só entram situações que aconteceram de facto.
+
+\subsection{Verificação de reprodutibilidade}
+
+Um workflow próprio (\texttt{ai-reproducibility.yml}) executa as três
+ferramentas três vezes em cada uma de duas máquinas, com a mesma
+configuração e a mesma entrada. A 1.ª e a 2.ª execução são seguidas; a 3.ª é
+feita depois de reiniciar o Ollama. Cada máquina regista o ambiente (versão
+do Ollama, digest do modelo, processador, instruções vetoriais e SHA-256 da
+configuração). Um script compara separadamente duas perguntas: a decisão é
+estável? O texto é idêntico? Uma execução sem relatório nunca conta como
+estável.
+
+\section{Resultados}
+
+\subsection{Evolução dos testes e da pipeline}
+
+O número de testes automáticos passou de 5 no Sprint~1 para 9 no fim do
+Sprint~2, 87 no fim do Sprint~4 e 125 no final. A pipeline principal foi
+executada 91 vezes; 11 runs falharam, todos entre 18/11 e 21/11
+(Tabela~\ref{tab:falhas}). Depois do run~\#34, os 57 runs seguintes
+terminaram sem falhas, apesar de o código ter continuado a mudar (interface
+nova, Docker, testes em Windows e SCA).
+
+\begin{table}[!t]
+\caption{Causa dos runs falhados da pipeline principal}
+\label{tab:falhas}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Y l c@{}}
+\toprule
+Causa & Runs & Total \\
+\midrule
+AI Gate: falso positivo ALTA (AFL-02 a 04) & \#8, \#10, \#15 & 3 \\
+AI Gate: resposta cortada, \texttt{length} (AFL-05, 06) & \#17, \#19--21, \#31, \#33, \#34 & 7 \\
+Dependências, \emph{lockfile} desatualizado (AFL-01) & \#6 & 1 \\
+Testes, SAST ou DAST & --- & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+As verificações determinísticas (sintaxe, testes, ESLint e ZAP) nunca
+bloquearam a pipeline sem razão. O AI Gate bloqueou-a dez vezes, e em
+nenhuma delas por uma vulnerabilidade real confirmada.
+
+\subsection{SAST, DAST e AI Gate}
+
+A Tabela~\ref{tab:comparacao} compara os três mecanismos de análise. O DAST
+foi o único que encontrou problemas reais na aplicação: o primeiro scan do
+ZAP deu seis avisos, quatro deles reais (falta de CSP, de proteção contra
+\emph{clickjacking}, de \emph{Permissions-Policy} e de isolamento entre
+origens). Depois das correções restaram dois avisos informativos, revistos e
+aceites com justificação, e o ZAP passou a bloquear qualquer aviso novo. O
+SAST detetou de forma determinística o \texttt{eval()} de um exemplo
+inseguro usado nos testes; o AI Gate também o detetou, mas produziu falsos
+positivos frequentes, como ``execução arbitrária de código'' numa função que
+já validava o JSON recebido.
+
+\begin{table}[!t]
+\caption{Comparação dos mecanismos de análise}
+\label{tab:comparacao}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l Y Y Y@{}}
+\toprule
+ & SAST & DAST & AI Gate \\
+\midrule
+Analisa & Código & Respostas HTTP & Código, via modelo \\
+Determinístico & Sim & Quase & Não \\
+Problemas reais & \texttt{eval()} no exemplo & 4 cabeçalhos em falta & \texttt{eval()} no exemplo \\
+Falsos positivos & Poucos & 2 informativos & Frequentes \\
+Falhas indevidas & 0 & 0 & 10 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Em 02/12, o log do CI mostrou um aviso do \texttt{npm ci} sobre uma
+vulnerabilidade crítica no \texttt{cross-spawn} 7.0.6 (GHSA-ghv9-86vm-4v8m),
+trazido pelo ESLint. A pipeline estava verde porque não havia análise de
+dependências. A dependência foi atualizada e foi acrescentado um passo SCA
+que bloqueia vulnerabilidades altas ou críticas (AFL-12).
+
+\subsection{Architectural Feedback}
+
+Foram registadas 13 entradas, todas com issue no Jira
+(Tabela~\ref{tab:afl}). Sete expuseram problemas de \textbf{contrato de
+interface}, quatro de \textbf{dependência} e três de \textbf{acoplamento}; o
+AFL-06 conta em duas categorias.
+
+\begin{table}[!t]
+\caption{Entradas do Architectural Feedback Log}
+\label{tab:afl}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+ID & Falha & Decisão exposta e correção \\
+\midrule
+01 & \emph{Lockfile} desatualizado & Dependência: \texttt{package.json} e lockfile versionados juntos \\
+02 & Falso positivo ALTA & Acoplamento a um gate não determinístico: entrada estruturada \\
+03 & Falsos positivos recorrentes & Contrato: aprovações versionadas por SHA-256 \\
+04 & Aprovação falha com outra redação & Contrato: correspondência por assinatura \\
+05 & Resposta cortada & Contrato: mais tokens (só sintoma) \\
+06 & Resposta cortada de novo & Dependência e contrato: Ollama fixo e \texttt{maxLength} \\
+07 & 6 avisos do ZAP & Acoplamento JS/CSS--HTML: CSP sem \emph{inline} \\
+08 & Spider não vê a API & Acoplamento ao frontend: rotas cobertas por testes \\
+09 & Mutações de fronteira não detetadas & Contrato: testes nos limites exatos \\
+10 & Esquema maior que o orçamento & Contrato: teste do orçamento de tokens \\
+11 & Teste falha só em Windows & Dependência de um só SO: job \texttt{windows} \\
+12 & Vulnerabilidade crítica ignorada & Dependência: gate SCA \\
+13 & Análise de alertas cortada & Contrato: teste alargado às 3 ferramentas \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+O caso das respostas cortadas mostra a diferença entre corrigir o sintoma e
+corrigir a estrutura. Duplicar o limite de tokens (AFL-05) resolveu o run
+seguinte, mas o problema voltou (AFL-06). Fixar a versão do Ollama pareceu
+resolvê-lo com dois runs verdes, mas foi refutado com mais quatro: o AI Gate
+passou só uma vez em quatro com o mesmo código. A correção estrutural foi
+limitar o tamanho de cada campo no esquema JSON; depois dela, 12 em 12
+execuções terminaram sem respostas cortadas. O mesmo problema apareceu ainda
+nas sugestões de testes (AFL-10) e na análise de alertas (AFL-13), porque o
+limite tinha sido aplicado ferramenta a ferramenta. Só quando o teste de
+contrato passou a cobrir todas as ferramentas o problema ficou fechado.
+
+\subsection{Reprodutibilidade das ferramentas de IA}
+
+A Tabela~\ref{tab:repro} resume os quatro runs da verificação. Em todas as
+execuções válidas, as decisões foram estáveis: o AI Gate decidiu sempre
+PASS e as sugestões de testes foram sempre classificadas da mesma forma. O
+texto, porém, mudava. No AI Gate, as linhas apontadas variaram entre 2 e 127
+para o mesmo ficheiro, o que mostra que uma decisão estável não prova que a
+análise o seja.
+
+\begin{table}[!t]
+\caption{Runs da verificação de reprodutibilidade}
+\label{tab:repro}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+Run & Situação & Resultado \\
+\midrule
+\#1 & 2 execuções por máquina (AMD) & Textos diferentes; uma análise de alertas cortada (AFL-13) \\
+\#2 & Depois da correção do AFL-13 & Textos iguais aos do \#1, posição a posição \\
+\#3 & 3.ª execução com Ollama reiniciado (Intel) & 1.ª = 3.ª $\neq$ 2.ª, nas duas máquinas \\
+\#4 & Com \texttt{keepAlive}~0 (AMD) & \textbf{18/18 textos iguais} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+O run~\#2 mostrou que a variação não era aleatória: os textos repetiram-se
+posição a posição, noutras máquinas virtuais. O run~\#3 isolou a causa: a
+2.ª chamada seguida dava outro texto, mas reiniciar o Ollama repunha o texto
+da 1.ª. A diferença vinha, portanto, do estado que o servidor do modelo
+mantém entre pedidos. A mitigação foi descarregar o modelo depois de cada
+chamada (\texttt{keepAlive}~0); com ela, as 18 execuções do run~\#4 deram o
+mesmo texto, nas três ferramentas e nas duas máquinas. O custo é pequeno
+(o modelo volta a ser carregado em poucos segundos) e não afeta o job
+\texttt{quality}, onde o AI Gate só faz uma chamada.
+
+Entre processadores de famílias diferentes o texto ainda pode mudar: a 1.ª
+execução deu o mesmo texto em processadores AMD com AVX-512, outro num AMD
+sem AVX-512 e outro nos Intel. A hipótese de que o texto depende das
+instruções vetoriais é coerente com os dados, mas não está provada. Por
+isso, as aprovações do AI Gate comparam decisões e assinaturas, não o texto
+exato, e cada run regista o processador.
+
+\subsection{Testes assistidos por IA}
+
+O alvo foi \texttt{separarProblemas}, a função que decide se um aviso da IA
+fica aprovado. Era a parte mais sensível do AI Gate e não tinha nenhum
+teste. Com as primeiras instruções, as três sugestões testavam outras
+funções e não compilavam. Com instruções revistas, as três testavam a função
+certa, mas nenhuma pôde ser aceite sem alterações
+(Tabela~\ref{tab:testesia}). Duas passavam automaticamente pela razão errada:
+um teste de mutação mostrou que a versão da IA continuava a passar depois de
+retirada a validação que dizia testar.
+
+\begin{table}[!t]
+\caption{Avaliação dos testes sugeridos pela IA}
+\label{tab:testesia}
+\centering
+\footnotesize
+\begin{tabular}{@{}l c c@{}}
+\toprule
+ & Instruções v1 & Instruções v2 \\
+\midrule
+Testam a função pedida & 0/3 & 3/3 \\
+Compilam & 0/3 & 3/3 \\
+Passam automaticamente & 0/3 & 2/3 \\
+Aceites sem alterações & 0/3 & 0/3 \\
+Aceites depois de corrigidas & 0/3 & 3/3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A IA só sugeriu testes de validação de entradas. A equipa escreveu 11 testes
+para a lógica de aprovação e aplicou 7 mutações à função: os testes novos
+detetaram as 7; os testes da IA (corrigidos) e os 14 testes anteriores do
+AI Gate não detetaram nenhuma.
+
+\subsection{Entrega contínua e observabilidade}
+
+A imagem Docker usa uma versão fixa do Node.js, corre sem \emph{root}, tem
+\emph{health check} e não contém o token de monitorização, que é passado por
+variável de ambiente. É testada no CI e publicada automaticamente no GitHub
+Container Registry em cada merge na \texttt{main}. Na demonstração de
+observabilidade, seis pedidos a uma rota inexistente geram um alerta ALTA de
+100\% de erros, visível no \emph{dashboard}; o cenário também está
+automatizado nos testes. Na análise desse alerta, a IA identificou bem a
+taxa de erros, mas sugeriu como causa uma falha da aplicação, quando os erros
+tinham sido provocados de propósito. Por isso o \emph{dashboard} apresenta o
+campo como ``causa possível''.
+
+\section{Discussão e lições aprendidas}
+
+\textbf{Um componente não determinístico precisa de contratos à sua volta.}
+O AI Gate foi a origem de dez das onze falhas da pipeline. Melhorar as
+instruções do modelo não chegou; o que resolveu foram limites estruturais:
+esquema com tamanhos máximos, validação da resposta, aprovações específicas e
+versionadas, versão fixa do \emph{runtime} e um teste que liga os limites do
+esquema ao orçamento de tokens. Com esses limites, a equipa decidiu manter o
+AI Gate bloqueante: o motivo para o tornar informativo (bloqueios sem razão)
+deixou de se verificar, e um aviso novo continua a exigir revisão humana.
+
+\textbf{Confirmar hipóteses com repetições.} A versão fixa do Ollama pareceu
+resolver as respostas cortadas com dois runs verdes e foi refutada com mais
+quatro. Com componentes não determinísticos, uma correção só deve ser dada
+como confirmada depois de várias execuções sobre o mesmo código.
+
+\textbf{Temperatura 0 não garante reprodutibilidade.} O texto dependia de
+fatores fora da configuração: o estado do servidor do modelo e,
+possivelmente, o processador. Uma verificação de reprodutibilidade deve
+separar a estabilidade da decisão da estabilidade do texto e registar o
+ambiente de execução.
+
+\textbf{Uma pipeline verde não prova ausência de problemas.} Duas falhas
+(AFL-11 e AFL-12) foram encontradas fora da pipeline: um teste que só falhava
+em Windows, o sistema usado pela equipa, e uma vulnerabilidade crítica numa
+dependência. Em ambos os casos a pipeline foi alargada, em vez de se
+corrigir só o caso concreto. Do mesmo modo, um PASS do AI Gate não garante
+código seguro, e o ZAP verde não cobre rotas que o \emph{spider} não
+encontra.
+
+\textbf{Ferramentas de segurança mudam a arquitetura.} A CSP restritiva
+exigida pelo DAST obrigou a separar o JavaScript e o CSS do HTML. As
+exceções foram mantidas estreitas e rastreáveis (aprovações por hash, regras
+do ZAP justificadas), em vez de se desativarem verificações.
+
+\textbf{Processo.} A retrospetiva do Sprint~5 identificou que o trabalho
+ficou concentrado em poucos dias, que as dailies não foram regulares e que o
+Jira andou atrás do código. As ações acordadas foram fazer e registar a
+daily em todos os dias de trabalho, atualizar o Jira no dia do commit e
+começar os entregáveis finais a meio do sprint.
+
+\section{Reflexão crítica e ética sobre o uso de IA}
+
+A IA foi usada em dois papéis distintos, que convém separar.
+
+\textbf{IA dentro da pipeline.} O modelo local tem vantagens claras: não tem
+custo por chamada, o código não sai da infraestrutura do projeto, e a versão
+do modelo e do \emph{runtime} pode ser fixada. As desvantagens também ficaram
+claras: um modelo de 1,5 mil milhões de parâmetros produz falsos positivos
+frequentes, com gravidade exagerada, e o seu texto não é reproduzível sem
+cuidados específicos. Um falso positivo num gate bloqueante tem um custo
+real: bloqueia a entrega e consome tempo da equipa. A resposta da equipa foi
+nunca aprovar avisos automaticamente: cada exceção foi revista, justificada
+e ligada à versão exata do ficheiro.
+
+\textbf{Responsabilidade.} Um teste ou um aviso gerado por IA não transfere
+a responsabilidade: quem o aceita responde por ele. O risco mais sério
+encontrado foi o de testes que ``passam'' sem verificar nada; sem revisão
+humana e testes de mutação, teriam dado uma falsa sensação de segurança. Da
+mesma forma, a ``causa possível'' de um alerta é uma hipótese do modelo e
+não um diagnóstico, e a interface di-lo explicitamente.
+
+\textbf{Segurança.} Executar código gerado por um modelo é um risco. Por
+isso, as sugestões de testes só são executadas no runner descartável do CI e
+nunca no computador da equipa nem na pipeline principal.
+
+\textbf{IA no desenvolvimento.} O protótipo do Sprint~1 foi criado com apoio
+do ChatGPT. Nos Sprints~4 e~5, a equipa usou o Claude Code como assistente
+de desenvolvimento, para código, testes, configuração da pipeline e
+documentação, e também na redação deste relatório, a partir da
+documentação do repositório. O código e o texto foram revistos pela equipa,
+que assume a responsabilidade pelas decisões e pelo conteúdo. Esta
+declaração também consta do README do repositório. O uso de assistentes
+acelerou o trabalho, mas criou um risco de dependência: compreender e
+justificar cada decisão continua a ser responsabilidade da equipa, e foi
+para isso que cada alteração ficou registada com evidência verificável
+(commits, runs e issues).
+
+\textbf{Transparência e reprodutibilidade como requisitos éticos.} Uma
+decisão automática que não se consegue reproduzir também não se consegue
+auditar. Versionar a configuração da IA, registar o ambiente de cada
+execução e documentar as limitações (incluindo hipóteses não provadas) são,
+por isso, não só boas práticas técnicas, mas também condições para usar IA
+de forma responsável num processo de entrega de software.
+
+\section{Limitações e trabalho futuro}
+
+As tarefas e métricas ficam em memória e perdem-se ao reiniciar o servidor;
+não há autenticação de utilizadores, e a monitorização usa um token
+partilhado. Os limiares dos alertas são valores de demonstração. O ZAP só faz
+análise passiva e não chega ao \emph{dashboard} nem à API (AFL-08), e o DAST
+analisa o processo Node.js no runner, não o contentor publicado. A entrega
+contínua termina na publicação da imagem: não há um servidor onde a
+aplicação seja instalada automaticamente. Por fim, a influência do
+processador no texto da IA é uma hipótese não provada, medida em poucas
+máquinas.
+
+Como trabalho futuro propõe-se: persistência e autenticação; instalação
+automática num ambiente de \emph{staging} depois da publicação; DAST com a
+lista de rotas da API, com o lado autenticado e contra o contentor; e mais
+runs de reprodutibilidade em processadores controlados, para confirmar ou
+refutar a hipótese das instruções vetoriais.
+
+\section{Conclusão}
+
+O TaskFlow-XOps terminou com uma pipeline completa de \emph{build}, testes,
+segurança, IA e entrega, em que nenhuma verificação foi desativada para a
+fazer passar. O resultado principal não é a pipeline em si, mas o que as
+suas falhas ensinaram: as verificações determinísticas nunca bloquearam a
+entrega sem razão, enquanto o componente de IA foi a origem de quase todas as
+falhas até ser rodeado de contratos verificáveis. A verificação de
+reprodutibilidade mostrou que temperatura 0 e \emph{seed} fixa não chegam, e
+que a causa da instabilidade pode ser identificada e mitigada em vez de
+atribuída ao ``acaso'' do modelo. A IA mostrou-se útil como ponto de partida
+revisto por pessoas, não como decisor ou gerador autónomo.
+
+\section*{Disponibilidade}
+
+O código, a pipeline e a documentação estão em
+\url{https://github.com/Simao-PB/TaskFlow-XOps}. As evidências detalhadas
+estão em \texttt{docs/}: arquitetura, Architectural Feedback Log,
+reprodutibilidade, resultados, testes assistidos por IA e registo Scrum.
+
+\begin{thebibliography}{9}
+
+\bibitem{scrumguide}
+K.~Schwaber e J.~Sutherland, ``The Scrum Guide,'' 2020. [Online].
+Disponível: \url{https://scrumguides.org}
+
+\bibitem{zap}
+OWASP Foundation, ``ZAP Baseline Scan.'' [Online]. Disponível:
+\url{https://www.zaproxy.org/docs/docker/baseline-scan/}
+
+\bibitem{eslintsec}
+``eslint-plugin-security.'' [Online]. Disponível:
+\url{https://github.com/eslint-community/eslint-plugin-security}
+
+\bibitem{ollama}
+Ollama. [Online]. Disponível: \url{https://ollama.com}
+
+\end{thebibliography}
+
+\end{document}
