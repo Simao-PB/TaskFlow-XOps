@@ -10,50 +10,35 @@
 </head>
 
 <body>
-    <header class="hero">
-        <div class="hero-conteudo">
-            <div class="marca">
-                <span class="logo" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
-                </span>
-
-                <div>
-                    <h1>TaskFlow Monitor</h1>
-                    <p class="subtitulo">Observabilidade da API em tempo real</p>
-                </div>
+    <header class="topo">
+        <div class="topo-conteudo">
+            <div>
+                <h1>TaskFlow Monitor</h1>
+                <p class="subtitulo">Métricas e alertas da API</p>
             </div>
 
-            <div class="hero-acoes">
+            <nav>
                 <span id="ligacao" class="ligacao" data-estado="desligado">
                     <span class="ponto" aria-hidden="true"></span>
                     <span id="ligacao-texto">Sem ligação</span>
                 </span>
-
-                <a class="link-voltar" href="/">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-                    Tarefas
-                </a>
-            </div>
+                <a href="/">&larr; Tarefas</a>
+            </nav>
         </div>
     </header>
 
     <main>
-        <section class="cartao acesso" aria-labelledby="acesso-titulo">
+        <section class="acesso">
             <form id="acesso">
-                <span class="acesso-icone" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                </span>
-
-                <div class="acesso-campo">
-                    <label id="acesso-titulo" for="token">Token de monitorização</label>
-                    <input id="token" type="password" autocomplete="off" placeholder="METRICS_TOKEN" required>
+                <label for="token">Token de monitorização</label>
+                <div class="linha-formulario">
+                    <input id="token" type="password" autocomplete="off" required>
+                    <button type="submit">Aceder</button>
                 </div>
-
-                <button type="submit">Aceder</button>
             </form>
 
             <div id="sessao" class="sessao" hidden>
-                <p>Acesso autorizado. Os dados são atualizados a cada 5 segundos.</p>
+                <p>Acesso autorizado. Atualização a cada 5 segundos.</p>
                 <button id="sair" type="button" class="botao-secundario">Mudar token</button>
             </div>
 
@@ -62,61 +47,44 @@
 
         <section class="indicadores" aria-label="Indicadores globais">
             <div class="indicador">
-                <span class="indicador-icone" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
-                </span>
                 <p>Pedidos HTTP</p>
                 <strong id="pedidos">—</strong>
-                <small>desde o arranque</small>
             </div>
 
             <div class="indicador">
-                <span class="indicador-icone icone-erro" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-                </span>
                 <p>Erros HTTP</p>
                 <strong id="erros">—</strong>
-                <small>respostas 4xx e 5xx</small>
             </div>
 
             <div class="indicador" id="cartao-taxa">
-                <span class="indicador-icone icone-ambar" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5L5 19M7 7h.01M17 17h.01"/></svg>
-                </span>
                 <p>Taxa de erros</p>
                 <strong id="taxa">—</strong>
-                <small>alerta acima de 20%</small>
             </div>
 
             <div class="indicador">
-                <span class="indicador-icone icone-violeta" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>
-                </span>
                 <p>Tempo médio</p>
                 <strong id="tempo">—</strong>
-                <small>todas as rotas</small>
             </div>
         </section>
 
         <div class="grelha">
-            <section class="cartao" aria-labelledby="alertas-titulo">
-                <div class="cartao-cabecalho">
+            <section aria-labelledby="alertas-titulo">
+                <div class="secao-cabecalho">
                     <h2 id="alertas-titulo">Alertas de monitorização</h2>
                     <span id="total-alertas" class="contagem">0</span>
                 </div>
-                <p class="nota">Regras: erros &gt; 20% (ALTA) · lentidão &gt; 50 ms e &gt; 2× a média (MÉDIA) · mínimo 5 pedidos por rota.</p>
+                <p class="nota">Erros &gt; 20% → ALTA · lentidão &gt; 50 ms e &gt; 2× a média → MÉDIA · mínimo 5 pedidos por rota.</p>
 
                 <div id="lista-alertas" class="lista-alertas">
                     <p class="vazio">A aguardar dados de monitorização…</p>
                 </div>
             </section>
 
-            <section class="cartao cartao-ia" aria-labelledby="ia-titulo">
-                <div class="cartao-cabecalho">
+            <section aria-labelledby="ia-titulo">
+                <div class="secao-cabecalho">
                     <h2 id="ia-titulo">Análise com IA</h2>
-                    <span class="etiqueta">Hipótese</span>
                 </div>
-                <p class="nota">Última análise guardada pelo Ollama. As recomendações são hipóteses, não diagnósticos confirmados.</p>
+                <p class="nota">Última análise guardada pelo Ollama. São hipóteses, não diagnósticos confirmados.</p>
 
                 <p id="estado-ia" class="vazio">A aguardar análise da IA…</p>
 
@@ -131,14 +99,14 @@
                     <dd id="ia-recomendacao"></dd>
                 </dl>
 
-                <p id="ia-data" class="rodape-ia"></p>
+                <p id="ia-data" class="nota"></p>
             </section>
         </div>
 
-        <section class="cartao" aria-labelledby="rotas-titulo">
-            <div class="cartao-cabecalho">
+        <section aria-labelledby="rotas-titulo">
+            <div class="secao-cabecalho">
                 <h2 id="rotas-titulo">Desempenho por rota</h2>
-                <span id="atualizado" class="atualizado"></span>
+                <span id="atualizado" class="nota"></span>
             </div>
 
             <div class="tabela-contentor">
@@ -159,14 +127,11 @@
             </div>
         </section>
 
-        <section class="cartao insight" aria-labelledby="insight-titulo">
-            <span class="insight-icone" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
-            </span>
-            <div>
+        <section aria-labelledby="insight-titulo">
+            <div class="secao-cabecalho">
                 <h2 id="insight-titulo">Insight arquitetural</h2>
-                <p id="insight">A aguardar métricas para identificar possíveis gargalos.</p>
             </div>
+            <p id="insight">A aguardar métricas para identificar possíveis gargalos.</p>
         </section>
     </main>
 
