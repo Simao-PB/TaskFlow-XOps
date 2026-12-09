@@ -5,17 +5,20 @@
     --suave: #666666;
     --linha: #dddddd;
     --linha-forte: #111111;
-    --cinza: #f2f2f2;
+    --cinza: #ececec;
+    --pagina: #f3f3f3;
+    --raio: 10px;
 }
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --fundo: #111111;
+        --fundo: #161616;
         --texto: #f2f2f2;
         --suave: #a0a0a0;
         --linha: #333333;
         --linha-forte: #f2f2f2;
-        --cinza: #1c1c1c;
+        --cinza: #2a2a2a;
+        --pagina: #0a0a0a;
     }
 }
 
@@ -26,7 +29,7 @@
 body {
     margin: 0;
     font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--fundo);
+    background: var(--pagina);
     color: var(--texto);
 }
 
@@ -39,7 +42,9 @@ a { color: inherit; }
 
 /* Cabeçalho */
 .topo {
-    border-bottom: 1px solid var(--linha-forte);
+    background: #111111;
+    color: #ffffff;
+    border-bottom: 1px solid #2a2a2a;
 }
 
 .topo-conteudo,
@@ -68,8 +73,10 @@ h1 {
 
 .subtitulo {
     margin: 0;
-    color: var(--suave);
+    color: #b5b5b5;
 }
+
+.topo :focus-visible { outline-color: #ffffff; }
 
 nav a {
     font-weight: 600;
@@ -154,7 +161,7 @@ input {
     font: inherit;
     padding: 10px 12px;
     border: 1px solid var(--linha-forte);
-    border-radius: 0;
+    border-radius: 6px;
     background: var(--fundo);
     color: var(--texto);
 }
@@ -288,12 +295,50 @@ button {
     font-size: 0.8rem;
 }
 
+
+/* Cartões */
+.resumo {
+    gap: 12px;
+    border: none;
+}
+
+.contador {
+    background: var(--fundo);
+    border: 1px solid var(--linha);
+    border-radius: var(--raio);
+    padding: 16px 18px;
+}
+
+.contador:last-child { border-right: 1px solid var(--linha); }
+
+.contador-valor { font-size: 2rem; line-height: 1.2; }
+
+.contador-nome {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 0.72rem;
+}
+
+main > section:not(.resumo) {
+    background: var(--fundo);
+    border: 1px solid var(--linha);
+    border-radius: var(--raio);
+    padding: 22px 24px;
+}
+
+nav a {
+    border: 1px solid #ffffff;
+    border-bottom-width: 1px;
+    border-radius: 6px;
+    padding: 6px 12px;
+}
+
+nav a:hover { background: #ffffff; color: #111111; }
+
+.tarefa:last-child { border-bottom: none; }
+
 @media (max-width: 600px) {
     .resumo { grid-template-columns: repeat(3, 1fr); }
-    .progresso {
-        grid-column: 1 / -1;
-        border-right: none;
-        border-top: 1px solid var(--linha);
-    }
+    .progresso { grid-column: 1 / -1; }
     .linha-formulario { flex-direction: column; }
 }
